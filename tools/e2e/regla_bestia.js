@@ -28,7 +28,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   chk('Torvald recibe el rasgo una sola vez', t.f === 'Cambiar de bestia (regla de mesa)' && t.n === 1, t);
   await p.evaluate(() => Mesa.render && Mesa.render()); await sleep(300);
   const aviso = await p.evaluate(() => [...document.querySelectorAll('.mesa-regla')].map(e => e.textContent));
-  chk('Mesa: recordatorio bajo los tipos de bestia', aviso.length >= 1 && /1 espacio de conjuro, 1 minuto y 1 nivel de Agotamiento/.test(aviso[0]), aviso);
+  chk('Mesa: recordatorio bajo los tipos de bestia', aviso.length >= 1 && /descanso largo cambias de bestia gratis.*otro momento te cuesta 1 espacio de conjuro, 1 minuto y 1 nivel de Agotamiento/.test(aviso[0]), aviso);
   await p.screenshot({ path: salida('regla_bestia.png') });
   // Sube de nivel: el rasgo se conserva
   await p.evaluate(() => { document.querySelectorAll('.modal-overlay').forEach(m => m.classList.remove('show'));

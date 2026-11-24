@@ -139,9 +139,10 @@ const App = (() => {
     if (Characters.normalizarMunicion(c.consumables)) changed = true;
     // 0b. Regla de mesa de Torvald: cambiar de bestia en cualquier momento.
     if (/^torvald/i.test(c.name || '') && _subclasesDe(c).some(([s]) => /beast master/i.test(s)) && Array.isArray(c.features)
-        && !c.features.some(f => f.id === 'rm-cambio-bestia')) {
-      c.features.push({ ...Characters.REGLA_CAMBIO_BESTIA });
-      changed = true;
+        ) {
+      const r = Characters.REGLA_CAMBIO_BESTIA, f = c.features.find(x => x.id === 'rm-cambio-bestia');
+      if (!f) { c.features.push({ ...r }); changed = true; }
+      else if (f.desc !== r.desc || f.fullDesc !== r.fullDesc) { f.desc = r.desc; f.fullDesc = r.fullDesc; changed = true; }
     }
 
     // 1a. Salvaciones guardadas como 'fue': la clave de Fuerza es 'for', así
@@ -5274,7 +5275,7 @@ const App = (() => {
     </div>`;
   }
 
-  const _reglaCambioBestiaTxt = '<b>Regla de mesa:</b> cambiar de bestia fuera del descanso largo cuesta 1 espacio de conjuro, 1 minuto y 1 nivel de Agotamiento.';
+  const _reglaCambioBestiaTxt = '<b>Regla de mesa:</b> al terminar un descanso largo cambias de bestia gratis. En cualquier otro momento te cuesta 1 espacio de conjuro, 1 minuto y 1 nivel de Agotamiento.';
 
   function setCompanionBeast(beastId) {
     if (!_char) return;

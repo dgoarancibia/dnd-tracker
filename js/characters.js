@@ -6094,7 +6094,7 @@ const Characters = (() => {
   // La fuente lleva "Beast Master" para que se conserve al subir de nivel.
   const REGLA_CAMBIO_BESTIA = { id:'rm-cambio-bestia', name:'Cambiar de bestia (regla de mesa)',
     source:'Regla de mesa · Beast Master', type:'active', action:'1 minuto', range:'Personal', recharge:null,
-    desc:'Regla de mesa: puedes cambiar tu bestia primal en cualquier momento. Cuesta 1 espacio de conjuro, toma 1 minuto y te da 1 nivel de Agotamiento.',
+    desc:'Regla de mesa: al terminar un descanso largo cambias de bestia gratis (PHB). En cualquier otro momento cuesta 1 espacio de conjuro, toma 1 minuto y te da 1 nivel de Agotamiento.',
     fullDesc:'REGLA DE MESA (homebrew de tu DM, solo para Torvald): no existe en el Explorador del PHB 2024, donde la bestia solo se cambia al terminar un descanso largo.\n\nPuedes cambiar tu bestia primal (Tierra, Mar o Cielo) en cualquier momento:\n• Gastas 1 espacio de conjuro.\n• El conjuro toma 1 minuto (no sirve en medio de un combate).\n• Ganas 1 nivel de Agotamiento.\n\nAl terminar un descanso largo sigues pudiendo cambiarla gratis, como dice el PHB.' };
 
   // ── PRIMAL COMPANION BEASTS (Beast Master Ranger · D&D 2024) ─────────────────
