@@ -471,3 +471,8 @@
 .mesa-cond-ef { margin: 6px 0 2px; padding-left: 18px; font-size: 12.5px; line-height: 1.45; color: var(--text); }
 .mesa-cond-ef li + li { margin-top: 5px; }
 .mesa-cond-ef b { color: var(--m-acento-2); }
+
+/* Regla de mesa de Torvald: recordatorio bajo los tipos de bestia */
+.mesa-regla { grid-column: 1 / -1; margin: 4px 0 0; padding: 6px 9px; border-radius: 8px; border: 1px dashed var(--m-borde-2, var(--border));
+  font: 12px/1.4 'Jost', sans-serif; color: var(--m-tx2, var(--text-mid)); }
+.mesa-regla b { color: var(--gold); font-weight: 600; }

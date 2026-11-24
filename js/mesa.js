@@ -664,7 +664,10 @@ const Mesa = (() => {
   function _tarjetaBestia(c, bestia) {
     const comp = c.companion || {};
     const tipos = Object.keys(NOMBRE_BESTIA).map(id => `<button class="mesa-tipo ${bestia && comp.beast === id ? 'on' : ''}" onclick="Mesa.tipoBestia('${id}')">
-      <i class="mesa-ico" style="--m:url(../assets/${ICONO_BESTIA[id]}.svg)"></i>${NOMBRE_BESTIA[id]}</button>`).join('');
+      <i class="mesa-ico" style="--m:url(../assets/${ICONO_BESTIA[id]}.svg)"></i>${NOMBRE_BESTIA[id]}</button>`).join('')
+      // Regla de mesa de Torvald: el costo de cambiar a mitad del día, a la vista
+      + ((c.features || []).some(f => f.id === 'rm-cambio-bestia')
+        ? '<p class="mesa-regla"><b>Regla de mesa:</b> cambiar de bestia fuera del descanso largo cuesta 1 espacio de conjuro, 1 minuto y 1 nivel de Agotamiento.</p>' : '');
     if (!bestia) return `<div class="mesa-card mesa-comp"><p class="mesa-vacio">${comp.beast ? 'Desconjurado.' : 'Elige a tu compañero.'}</p><div class="mesa-tipos">${tipos}</div></div>`;
     const pct = bestia.max ? bestia.pg / bestia.max : 0;
     const abierto = st.grupos.has('bestia-rasgos');

@@ -9934,3 +9934,8 @@ body.diario-abierto .fab-note { opacity: 0; pointer-events: none; transform: sca
 .wnd-bonos { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-top: 4px; }
 .wnd-bonos label { display: flex; flex-direction: column; gap: 2px; font-size: 11px; color: var(--text-dim); }
 .wnd-bonos input { width: 100%; }
+
+/* Regla de mesa de Torvald: recordatorio bajo los chips de bestia */
+.companion-regla { flex-basis: 100%; grid-column: 1 / -1; margin-top: 4px; padding: 6px 9px; border-radius: 6px; border: 1px dashed var(--border);
+  font-size: 11.5px; line-height: 1.4; color: var(--text-mid); }
+.companion-regla b { color: var(--gold); font-weight: 600; }

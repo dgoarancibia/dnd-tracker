@@ -137,6 +137,12 @@ const App = (() => {
     //    Solo él; los demás ya tienen su equipo cargado a mano.
     if (/^torvald/i.test(c.name || '') && Characters.abrirPaquetes(c.consumables)) changed = true;
     if (Characters.normalizarMunicion(c.consumables)) changed = true;
+    // 0b. Regla de mesa de Torvald: cambiar de bestia en cualquier momento.
+    if (/^torvald/i.test(c.name || '') && _subclasesDe(c).some(([s]) => /beast master/i.test(s)) && Array.isArray(c.features)
+        && !c.features.some(f => f.id === 'rm-cambio-bestia')) {
+      c.features.push({ ...Characters.REGLA_CAMBIO_BESTIA });
+      changed = true;
+    }
 
     // 1a. Salvaciones guardadas como 'fue': la clave de Fuerza es 'for', así
     //     que la salvación de FUE nunca contaba como competente.
@@ -5062,6 +5068,9 @@ const App = (() => {
         onclick="App.setCompanionBeast('${b.id}')" title="${b.description}">
         ${b.emoji} ${b.name.replace('Beast of the ', '')}
       </button>`).join('');
+    // Regla de mesa de Torvald: recordatorio del costo bajo los chips
+    if ((c.features || []).some(f => f.id === 'rm-cambio-bestia'))
+      beastChips += `<div class="companion-regla">${_reglaCambioBestiaTxt}</div>`;
 
     // Sin bestia elegida o desconjurada → solo chips
     if (!beastId || !summoned) {
@@ -5264,6 +5273,8 @@ const App = (() => {
       </div>
     </div>`;
   }
+
+  const _reglaCambioBestiaTxt = '<b>Regla de mesa:</b> cambiar de bestia fuera del descanso largo cuesta 1 espacio de conjuro, 1 minuto y 1 nivel de Agotamiento.';
 
   function setCompanionBeast(beastId) {
     if (!_char) return;
