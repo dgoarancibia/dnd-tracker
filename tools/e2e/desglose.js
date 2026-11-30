@@ -1,4 +1,4 @@
-// Desglose al pasar el mouse (CA, iniciativa, ataque y daño) y Dragon's Wrath Weapon Stirring con +1.
+// Desglose al pasar el mouse (CA, iniciativa, ataque y daño) y Dragon's Wrath Weapon dormida (sin +1 ni +1d6).
 const puppeteer = require('puppeteer-core');
 const { CHROME, URL_BASE, salida } = require('./entorno');
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -26,15 +26,15 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   });
   await p.goto(URL_BASE + '/app.html', { waitUntil: 'networkidle2' }); await sleep(1500);
   const arma = await p.evaluate(() => { const c = App.getActiveChar(); const a = Characters.calcArma(c, 'mainHand');
-    return { bonus: c.equipment.mainHand.bonus, notes: c.equipment.mainHand.notes, atk: a.ataque, dmg: a.daño }; });
-  chk("Dragon's Wrath Stirring: +1 al ataque y daño (+9, 1d8+8) y nota corregida", arma.bonus === '+1' && arma.atk === 9 && arma.dmg === '1d8+8' && /Stirring/.test(arma.notes), arma);
+    return { bonus: c.equipment.mainHand.bonus, extra: c.equipment.mainHand.extraDie, notes: c.equipment.mainHand.notes, atk: a.ataque, dmg: a.daño }; });
+  chk("Dragon's Wrath dormida: sin +1 ni +1d6 de fuego (+8, 1d8+7) y nota corregida", !arma.bonus && !arma.extra && arma.atk === 8 && arma.dmg === '1d8+7' && /Dormida/.test(arma.notes), arma);
   const tips = await p.evaluate(() => ({
     ca: document.querySelector('.mc-ca').dataset.calc, ini: document.querySelector('.mc-vit [data-calc]').dataset.calc,
     atk: (document.querySelector('[data-id="arma-mainHand"] .mesa-num') || {}).dataset?.calc, dmg: (document.querySelector('[data-id="arma-mainHand"] .mesa-dmg') || {}).dataset?.calc }));
   chk('CA: armadura 15 · DES +1 · Escudo +2 = 18', tips.ca === 'CA: Media Armadura de Placas 15 · DES +1 · Escudo +2 = 18', tips.ca);
   chk('Iniciativa: DES +1', tips.ini === 'Iniciativa: DES +1 = +1', tips.ini);
-  chk('Ataque: FUE +5 · Competencia +3 · Mágica +1 = +9', tips.atk === 'Ataque: FUE +5 · Competencia +3 · Mágica +1 = +9', tips.atk);
-  chk('Daño: 1d8 · FUE +5 · Mágica +1 · Dueling +2 · 1d6 fire', tips.dmg === 'Daño: 1d8 · FUE +5 · Mágica +1 · Dueling +2 · 1d6 fire', tips.dmg);
+  chk('Ataque: FUE +5 · Competencia +3 = +8', tips.atk === 'Ataque: FUE +5 · Competencia +3 = +8', tips.atk);
+  chk('Daño: 1d8 · FUE +5 · Dueling +2', tips.dmg === 'Daño: 1d8 · FUE +5 · Dueling +2', tips.dmg);
   await p.hover('[data-id="arma-mainHand"] .mesa-dmg'); await sleep(200);
   const after = await p.evaluate(() => getComputedStyle(document.querySelector('[data-id="arma-mainHand"] .mesa-dmg'), '::after').content);
   chk('al pasar el mouse se ve el desglose', /Dueling \+2/.test(after), after);

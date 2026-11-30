@@ -7382,7 +7382,7 @@ const Characters = (() => {
     other: '',
   };
 
-  const NOTA_DRAGONS_WRATH = "Dragon's Wrath Weapon, nivel Stirring (rara): +1 al ataque y al daño, y +1d6 del tipo de daño del aliento del dragón al golpear. Con un 20 en el ataque, cada criatura que elijas a 1,5 m del objetivo recibe 5 de ese daño. Wakened: +2 y 2d6. Ascendant: +3 y 3d6.";
+  const NOTA_DRAGONS_WRATH = "Dragon's Wrath Weapon (Fizban's). Dormida (Slumbering): sin bono; con un 20 en el ataque, cada criatura que elijas a 1,5 m del objetivo recibe 5 de daño del tipo del aliento del dragón. Al despertar (Stirring): +1 al ataque y al daño y +1d6 de ese tipo. Wakened: +2 y 2d6. Ascendant: +3 y 3d6. Cuando suba de nivel, ponle el bono y el dado extra al editar el arma.";
   const WEAPONS_DB = [
     // ── ARMAS SIMPLES CUERPO A CUERPO ─────────────────────────────────────────
     { id:'club',          name:'Club',              die:'1d4',  type:'melee',   properties:['Light'],              mastery:'Slow',   statUsed:'str' },
@@ -7429,12 +7429,10 @@ const Characters = (() => {
     { id:'pistol',        name:'Pistol',            die:'1d10', type:'ranged',  properties:['Ammunition (30/90)','Loading'], mastery:'Vex', statUsed:'dex' },
     // ── ARMAS MÁGICAS COMUNES / NOTABLES ──────────────────────────────────────
     { id:'dragons-wrath-longsword', name:"Dragon's Wrath Weapon (Espada Larga)", die:'1d8', type:'melee',
-      properties:['Versatile (1d10)','Mágica +1'], mastery:'Sap', statUsed:'str',
-      extraDie:'1d6', extraType:'fire', bonus:'+1',
+      properties:['Versatile (1d10)'], mastery:'Sap', statUsed:'str',
       notes:"Dragon's Wrath Weapon, nivel Stirring (rara): +1 al ataque y al daño, y +1d6 del tipo de daño del aliento del dragón al golpear. Con un 20 en el ataque, cada criatura que elijas a 1,5 m del objetivo recibe 5 de ese daño. Wakened: +2 y 2d6. Ascendant: +3 y 3d6." },
     { id:'dragons-wrath-greatsword', name:"Dragon's Wrath Weapon (Mandoble)", die:'2d6', type:'melee',
-      properties:['Heavy','Two-Handed','Mágica +1'], mastery:'Graze', statUsed:'str',
-      extraDie:'1d6', extraType:'fire', bonus:'+1',
+      properties:['Heavy','Two-Handed'], mastery:'Graze', statUsed:'str',
       notes:"Dragon's Wrath Weapon, nivel Stirring (rara): +1 al ataque y al daño, y +1d6 del tipo de daño del aliento del dragón al golpear. Con un 20 en el ataque, cada criatura que elijas a 1,5 m del objetivo recibe 5 de ese daño. Wakened: +2 y 2d6. Ascendant: +3 y 3d6." },
     { id:'flametongue',   name:'Flametongue',       die:'1d8',  type:'melee',   properties:['Versatile (1d10)','Mágica'], mastery:'Sap', statUsed:'str', extraDie:'2d6', extraType:'fire', notes:'Activa (BA): +2d6 fuego mientras arda.' },
     { id:'frost-brand',   name:'Frost Brand',       die:'1d8',  type:'melee',   properties:['Versatile (1d10)','Mágica'], mastery:'Sap', statUsed:'str', extraDie:'1d6', extraType:'cold', notes:'+1d6 frío. Resistencia al fuego mientras está sostenida.' },

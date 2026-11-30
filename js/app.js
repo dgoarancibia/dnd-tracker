@@ -145,14 +145,12 @@ const App = (() => {
       if (fs.includes('fs-defense') || (c.id === 'char-1779140594549-8vpnc' && fs[0] === 'fs-dueling')) { c.bonuses.ca -= 1; changed = true; }
     }
     if (!c._defensaAuto) { c._defensaAuto = true; changed = true; }
-    // 0c. Dragon's Wrath Weapon con +1d6: es el nivel Stirring, que también da +1 al ataque y al daño
-    //     (Fizban's). El catálogo lo traía como nota y el +1 nunca llegaba al arma (2026-11-30).
-    const _armasDW = [...Object.values(c.equipment || {}), ...(c.weapons || []), ...(c.consumables || [])]
-      .filter(w => w && /dragon'?s wrath/i.test(w.name || '') && w.extraDie === '1d6');
-    _armasDW.forEach(w => {
-      if (!w.bonus && !(w.bonuses && w.bonuses.attack)) { w.bonus = '+1'; changed = true; }
-      if (/A nv3: \+2d6|Adaptar tipo de daño según dragón/.test(w.notes || '')) { w.notes = Characters.NOTA_DRAGONS_WRATH; changed = true; }
-    });
+    // 0c. Dragon's Wrath Weapon: el catálogo viejo la traía con +1d6 de fuego, que es del nivel
+    //     Stirring. La de Aztram está dormida (Slumbering, confirmado por Diego 2026-11-30): sin bono
+    //     ni dado extra. Solo se tocan las que siguen con la nota del catálogo viejo.
+    [...Object.values(c.equipment || {}), ...(c.weapons || []), ...(c.consumables || [])]
+      .filter(w => w && /dragon'?s wrath/i.test(w.name || '') && /A nv3: \+2d6|Adaptar tipo de daño según dragón/.test(w.notes || ''))
+      .forEach(w => { w.extraDie = ''; w.extraType = ''; w.notes = Characters.NOTA_DRAGONS_WRATH; changed = true; });
     // 0b. Regla de mesa de Torvald: cambiar de bestia en cualquier momento.
     if (/^torvald/i.test(c.name || '') && _subclasesDe(c).some(([s]) => /beast master/i.test(s)) && Array.isArray(c.features)
         ) {
