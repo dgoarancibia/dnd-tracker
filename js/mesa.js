@@ -303,7 +303,7 @@ const Mesa = (() => {
         sub: [mun && mun.qty == null ? `Sin ${mun.label.toLowerCase()} en Ítems` : '', enCombate && maxAtq > 1 && slot === 'mainHand' ? `ataques ${usados}/${maxAtq}${t.ataquesEco ? ` (incluye ${t.ataquesEco} extra de Unleash)` : ''}` : '',
           maes ? maes.corto : '',
           _nivelPicaro(c) && (a.sutil || a.aDistancia) ? (t.furtivo ? 'furtivo ya usado' : `+ furtivo ${Math.ceil(_nivelPicaro(c) / 2)}d6`) : '', ...a.notas].filter(Boolean).join(' · '),
-        det: `${maes ? `<p class="mesa-maestria"><b>Maestría ${esc(maes.nombre)}</b> · ${esc(maes.corto.replace(/^\w+ · /, ''))}</p>` : ''}${w.notes ? `<p>${esc(w.notes)}</p>` : ''}${mun ? _controlMunicion(mun) : ''}<div class="mesa-acc"><button class="mesa-btn p" onclick="event.stopPropagation();App.attackWithWeapon('${slot}')">⚔ Atacar</button>${
+        det: `${maes ? `<p class="mesa-maestria"><b>Maestría ${esc(maes.nombre)}</b> · ${esc(maes.corto.replace(/^\w+ · /, ''))}</p>` : ''}${Characters.esDragonsWrath(w) ? _nivelDW(w, slot) : w.notes ? `<p>${esc(w.notes)}</p>` : ''}${mun ? _controlMunicion(mun) : ''}<div class="mesa-acc"><button class="mesa-btn p" onclick="event.stopPropagation();App.attackWithWeapon('${slot}')">⚔ Atacar</button>${
           c.echoActive && _esEcoKnight(c) ? `<button class="mesa-btn mesa-eco-btn" onclick="event.stopPropagation();Mesa.atacarDesdeEco('${slot}')">⚔ Atacar desde el eco</button>` : ''}</div>`,
       }) });
       // Ataque de oportunidad: con la primera arma cuerpo a cuerpo equipada (principal o secundaria)
@@ -570,6 +570,21 @@ const Mesa = (() => {
       ${tags}<span class="mesa-mas">›</span>
       ${ab ? `<div class="mesa-det" onclick="event.stopPropagation()">${det}</div>` : ''}
     </div>`;
+  }
+
+  /* Dragon's Wrath Weapon: elegir el nivel (bono, dado extra y aliento salen solos) y el tipo de daño del dragón */
+  function _nivelDW(w, slot) {
+    const N = Characters.DRAGONS_WRATH_NIVELES, T = Characters.TIPOS_ALIENTO;
+    const n = Characters.nivelDragonsWrath(w), x = N[n];
+    const tipo = (w.dww && w.dww.tipo) || w.extraType || 'fire', tipoTx = (T[tipo] || 'Fuego').toLowerCase();
+    const efecto = [x.bono ? `+${x.bono} al ataque y al daño · +${x.dado} de ${tipoTx}` : 'Sin bono',
+      `con un 20 en el ataque, 5 de ${tipoTx} a quienes elijas a ${App.fmtDist('1,5 m')} del objetivo`,
+      x.aliento ? `aliento 1/día: cono de ${App.fmtDist(x.aliento.cono + ' ft')}, CD ${x.aliento.cd} DES, ${x.aliento.daño}` : ''].filter(Boolean).join(' · ');
+    return `<div class="mesa-dww" onclick="event.stopPropagation()">
+      <div class="mesa-dww-hd"><span class="mesa-lbl">Nivel del arma</span>
+        <label class="mesa-dww-tipo">Daño del dragón <select onchange="App.nivelDragonsWrath('${slot}', null, this.value)">${Object.entries(T).map(([k, v]) => `<option value="${k}" ${k === tipo ? 'selected' : ''}>${v}</option>`).join('')}</select></label></div>
+      <div class="mesa-dww-niv">${N.map((y, i) => `<button class="mesa-chip ${i === n ? 'on' : ''}" onclick="App.nivelDragonsWrath('${slot}', ${i})" title="${y.en}">${y.nombre}</button>`).join('')}</div>
+      <p class="mesa-dww-ef">${esc(efecto)}</p></div>`;
   }
 
   function _iconoArma(w) {

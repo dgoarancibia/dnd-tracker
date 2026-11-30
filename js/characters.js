@@ -930,6 +930,10 @@ const Characters = (() => {
       const pb = calcProfBonus(char.nivel);
       dañoFijo += pb; notas.push(`+${pb} Great Weapon Master (en la acción de Ataque)`); desgloseDaño.push({ v: pb, l: 'GWM' });
     }
+    if (esDragonsWrath(w)) {
+      const t = (TIPOS_ALIENTO[(w.dww && w.dww.tipo) || w.extraType] || 'Fuego').toLowerCase();
+      notas.push(`20 natural: 5 de ${t} a quienes elijas a 1,5 m del objetivo`);
+    }
     const tipo = tipoDañoArma(w);
     if (feats.has('slasher') && tipo === 'cortante') notas.push('Slasher: 1/turno −3 m de velocidad · crítico: desventaja en sus ataques');
     if (feats.has('piercer') && tipo === 'perforante') notas.push('Piercer: 1/turno repites un dado de daño · crítico: un dado extra');
@@ -7383,6 +7387,38 @@ const Characters = (() => {
   };
 
   const NOTA_DRAGONS_WRATH = "Dragon's Wrath Weapon (Fizban's). Dormida (Slumbering): sin bono; con un 20 en el ataque, cada criatura que elijas a 1,5 m del objetivo recibe 5 de daño del tipo del aliento del dragón. Al despertar (Stirring): +1 al ataque y al daño y +1d6 de ese tipo. Wakened: +2 y 2d6. Ascendant: +3 y 3d6. Cuando suba de nivel, ponle el bono y el dado extra al editar el arma.";
+  /* Dragon's Wrath Weapon (Fizban's Treasury of Dragons): se despierta por niveles.
+     Slumbering: con un 20 en el ataque, 5 de daño a quienes elijas a 1,5 m del objetivo.
+     Stirring: +1 y +1d6 del tipo del aliento. Wakened: +2, 2d6 y una vez al amanecer
+     un cono de 9 m (CD 16 DES, 8d6). Ascendant: +3, 3d6 y el cono pasa a 18 m (CD 18, 12d6). */
+  const DRAGONS_WRATH_NIVELES = [
+    { id: 'slumbering', nombre: 'Dormida',     en: 'Slumbering', bono: 0, dado: '' },
+    { id: 'stirring',   nombre: 'Despertando', en: 'Stirring',   bono: 1, dado: '1d6' },
+    { id: 'wakened',    nombre: 'Despierta',   en: 'Wakened',    bono: 2, dado: '2d6', aliento: { cono: 30, cd: 16, daño: '8d6' } },
+    { id: 'ascendant',  nombre: 'Ascendida',   en: 'Ascendant',  bono: 3, dado: '3d6', aliento: { cono: 60, cd: 18, daño: '12d6' } },
+  ];
+  // Tipos de daño de aliento (valor guardado → nombre en la ficha)
+  const TIPOS_ALIENTO = { acid: 'Ácido', cold: 'Frío', fire: 'Fuego', lightning: 'Rayo', poison: 'Veneno',
+    force: 'Fuerza', necrotic: 'Necrótico', psychic: 'Psíquico', radiant: 'Radiante', thunder: 'Trueno' };
+  const esDragonsWrath = w => !!(w && /dragon'?s wrath/i.test(w.name || ''));
+  // Nivel actual (0–3): el guardado, o el que se deduce del bono para armas cargadas antes
+  function nivelDragonsWrath(w) {
+    if (!esDragonsWrath(w)) return null;
+    if (w.dww && w.dww.nivel != null) return w.dww.nivel;
+    const b = parseInt(w.bonus) || 0;
+    return Math.max(0, Math.min(3, b));
+  }
+  // Aplica el nivel al arma: bono, dado extra y tipo de daño
+  function aplicarNivelDragonsWrath(w, nivel, tipo) {
+    const n = DRAGONS_WRATH_NIVELES[Math.max(0, Math.min(3, nivel))];
+    const t = String(tipo || (w.dww && w.dww.tipo) || w.extraType || 'fire').toLowerCase();
+    w.dww = { nivel: DRAGONS_WRATH_NIVELES.indexOf(n), tipo: TIPOS_ALIENTO[t] ? t : 'fire' };
+    w.bonus = n.bono ? '+' + n.bono : '';
+    w.extraDie = n.dado;
+    w.extraType = n.dado ? w.dww.tipo : '';
+    return w;
+  }
+
   const WEAPONS_DB = [
     // ── ARMAS SIMPLES CUERPO A CUERPO ─────────────────────────────────────────
     { id:'club',          name:'Club',              die:'1d4',  type:'melee',   properties:['Light'],              mastery:'Slow',   statUsed:'str' },
@@ -7519,7 +7555,7 @@ const Characters = (() => {
     getCompanionHitDice,
     getWeaponMasteryCount,
     getWeaponMasteryOptions,
-    ajustarHPPorCON, partirNombre, featsDe, tieneFeat, tipoDañoArma, NOTA_DRAGONS_WRATH, desgloseCA, desgloseInit, textoDesglose,
+    ajustarHPPorCON, partirNombre, featsDe, tieneFeat, tipoDañoArma, NOTA_DRAGONS_WRATH, desgloseCA, desgloseInit, textoDesglose, DRAGONS_WRATH_NIVELES, TIPOS_ALIENTO, esDragonsWrath, nivelDragonsWrath, aplicarNivelDragonsWrath,
     AMMO_TYPES, getAmmoType, getAmmoItem, normalizarMunicion, TERRENOS_TIERRA, buscarConjuroPorNombre, BESTIAS_WILD_SHAPE, formasConocidasWildShape, limiteWildShape, formasWildShapeDisponibles, formaWildShapeActiva,
     PAQUETES_EQUIPO, contenidoPaquete, abrirPaquetes,
     categoriaArma, competenteConArma,

@@ -393,7 +393,42 @@ const App = (() => {
       }
     }
 
+    if (_syncAlientoDW(c)) changed = true;
     return changed;
+  }
+
+  /* Dragon's Wrath Weapon despierta o ascendida: el cono de aliento es un uso por
+     día (se recupera al amanecer; en la app, con el descanso largo). Aparece
+     solo con el arma equipada y en ese nivel. */
+  function _syncAlientoDW(c) {
+    const eq = c.equipment || {};
+    const w = [eq.mainHand, eq.offHand].find(x => Characters.esDragonsWrath(x) && Characters.nivelDragonsWrath(x) >= 2);
+    if (!c.resources) c.resources = [];
+    const i = c.resources.findIndex(r => r.id === 'dww-aliento');
+    if (!w) { if (i >= 0) { c.resources.splice(i, 1); return true; } return false; }
+    const n = Characters.DRAGONS_WRATH_NIVELES[Characters.nivelDragonsWrath(w)];
+    const tipo = Characters.TIPOS_ALIENTO[(w.dww && w.dww.tipo) || w.extraType] || 'Fuego';
+    const desc = `Acción: el arma suelta un cono de ${fmtDist(n.aliento.cono + ' ft')}. Cada criatura en el área hace una salvación de DES CD ${n.aliento.cd}: ${n.aliento.daño} de daño de ${tipo} si falla, la mitad si la supera. Una vez hasta el próximo amanecer.`;
+    const note = `cono ${fmtDist(n.aliento.cono + ' ft')} · CD ${n.aliento.cd} DES · ${n.aliento.daño} ${tipo.toLowerCase()}`;
+    if (i < 0) { c.resources.push({ id: 'dww-aliento', name: 'Aliento del arma', max: 1, current: 1, recharge: 'long', action: 'Acción', desc, note }); return true; }
+    const r = c.resources[i];
+    if (r.desc === desc && r.note === note) return false;
+    Object.assign(r, { desc, note, action: 'Acción', max: 1 });
+    return true;
+  }
+
+  // Cambia el nivel (0–3) o el tipo de daño de la Dragon's Wrath Weapon del slot
+  function nivelDragonsWrath(slot, nivel, tipo) {
+    const w = _char && _char.equipment && _char.equipment[slot];
+    if (!Characters.esDragonsWrath(w)) return;
+    const antes = Characters.nivelDragonsWrath(w);
+    Characters.aplicarNivelDragonsWrath(w, nivel == null ? antes : nivel, tipo);
+    _syncAlientoDW(_char);
+    _saveChar(true);
+    _renderCombateDer();
+    if (window.Mesa) Mesa.render();
+    const n = Characters.DRAGONS_WRATH_NIVELES[w.dww.nivel];
+    if (nivel != null && nivel !== antes) showToast(`${w.name}: ${n.nombre}${n.bono ? ` · +${n.bono} y ${n.dado}` : ''}${n.aliento ? ' · aliento 1/día' : ''}`);
   }
 
   /* Agrega al personaje los conjuros de su clase que aún no tenga.
@@ -1439,10 +1474,9 @@ const App = (() => {
       // pies → metros
       return val.replace(/([\d,\.]+)\s*ft\b/g, (_, n) => {
         const feet = parseFloat(n.replace(',', '.'));
-        const meters = feet * 0.3048;
-        // Redondear a .5 más cercano
-        const rounded = Math.round(meters * 2) / 2;
-        return (rounded % 1 === 0 ? rounded : rounded.toFixed(1).replace('.', ',')) + ' m';
+        // Convención de D&D en español: 5 ft = 1,5 m (60 ft = 18 m, no 18,5)
+        const rounded = Math.round(feet / 5 * 1.5 * 10) / 10;
+        return (rounded % 1 === 0 ? rounded : String(rounded).replace('.', ',')) + ' m';
       });
     }
   }
@@ -12905,7 +12939,7 @@ ${notesText}`;
     editStat, openEditStats, saveEditStats, closeEditStats, toggleSkillProf, toggleSavingThrow, setVelocidad, setXP, addXP, setProgresion,
 
     // Companion (Beast Master)
-    setCompanionBeast, clearCompanionBeast, setCompanionHP,
+    setCompanionBeast, clearCompanionBeast, setCompanionHP, nivelDragonsWrath,
     adjustCompanionHP, setCompanionField, useCompanionOrder, toggleCompanionForceDamage,
     openCompanionRevive, closeCompanionRevive, reviveCompanion,
     usarRecursoTurno, toggleRecursoTurno, usarAtaque, nuevoTurno,
