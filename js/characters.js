@@ -638,9 +638,39 @@ const Characters = (() => {
     return prof + mod + bonus;
   }
 
+  /* ── Feats que la ficha aplica sola (PHB 2024) ──────────────────────────
+     Se reconocen por nombre: elegidos en una Mejora de característica
+     (choices asi-N), cargados como rasgo (trasfondo, importados) o el feat de
+     origen del trasfondo. Lo que da un número fijo se suma; lo condicional
+     va como nota en el arma. */
+  const _limpiarFeat = n => String(n || '').toLowerCase().replace(/\s*\(.*\)\s*$/, '').trim();
+  function featsDe(char) {
+    const s = new Set();
+    Object.entries(char.choices || {}).forEach(([k, v]) => {
+      if (k.startsWith('asi-') && v && v.mode === 'feat' && v.featId) {
+        const g = GENERAL_FEATS.find(f => f.id === v.featId);
+        if (g) s.add(_limpiarFeat(g.name));
+      }
+    });
+    (char.features || []).forEach(f => {
+      const n = _limpiarFeat(f.name);
+      if (GENERAL_FEATS.some(g => _limpiarFeat(g.name) === n) || Object.keys(BACKGROUND_FEATS_DESC).some(k => _limpiarFeat(k) === n)) s.add(n);
+    });
+    const bg = TRASFONDOS_CONFIG[char.trasfondo];
+    if (bg && bg.feat) s.add(_limpiarFeat(bg.feat));
+    return s;
+  }
+  const tieneFeat = (char, nombre) => featsDe(char).has(nombre.toLowerCase());
+  // Característica a la que Resilient da competencia en salvación
+  function _resilientStats(char) {
+    return Object.entries(char.choices || {}).filter(([k, v]) => k.startsWith('asi-') && v && v.featId === 'feat-resilient' && v.asiStat).map(([, v]) => v.asiStat);
+  }
+
   function calcInit(char) {
     const bonus = (char.bonuses && char.bonuses.init) || 0;
-    return calcMod(char.stats.des) + bonus;
+    // Alert (2024): suma tu Bono de Competencia a la iniciativa
+    const alert = tieneFeat(char, 'Alert') ? calcProfBonus(char.nivel) : 0;
+    return calcMod(char.stats.des) + bonus + alert;
   }
 
   function calcHPMax(char) {
@@ -670,7 +700,7 @@ const Characters = (() => {
   function calcSave(char, statKey) {
     const mod  = calcMod(char.stats[statKey]);
     const prof = calcProfBonus(char.nivel);
-    const hasProf = char.savingThrows && char.savingThrows.includes(statKey);
+    const hasProf = (char.savingThrows && char.savingThrows.includes(statKey)) || _resilientStats(char).includes(statKey);
     const bonusGlobal = (char.bonuses && char.bonuses.savesAll) || 0;
     const bonusStat   = (char.bonuses && char.bonuses.saves && char.bonuses.saves[statKey]) || 0;
     return mod + (hasProf ? prof : 0) + bonusGlobal + bonusStat + bonoObjetos(char, 'save');
@@ -793,8 +823,25 @@ const Characters = (() => {
     // Nombre en español ("Daga", "Espada corta (2)"): sin esto una daga no era
     // Sutil y atacaba con FUE. Roll20Es tiene los nombres oficiales en español.
     const es = n.replace(/\s*\(\d+\)\s*$/, '').trim();
-    if (!es || typeof Roll20Es === 'undefined') return null;
-    return WEAPONS_DB.find(x => String(Roll20Es.nombre(x.name) || '').toLowerCase() === es) || null;
+    const porNombre = t => WEAPONS_DB.find(x => x.name.toLowerCase() === t
+      || (typeof Roll20Es !== 'undefined' && String(Roll20Es.nombre(x.name) || '').toLowerCase() === t));
+    if (es) { const b = porNombre(es); if (b) return b; }
+    // Arma mágica con la base entre paréntesis: "Dragon's Wrath Weapon (Longsword)"
+    const par = (n.match(/\(([^)]+)\)\s*$/) || [])[1];
+    return par && !/^\d+$/.test(par.trim()) ? porNombre(par.trim()) || null : null;
+  }
+
+  // Tipo de daño de las armas del catálogo (para Slasher, Piercer y Crusher)
+  const _TIPO_DAÑO = {
+    cortante: ['handaxe', 'sickle', 'battleaxe', 'glaive', 'greataxe', 'greatsword', 'halberd', 'longsword', 'scimitar', 'whip', 'dragons-wrath-longsword', 'dragons-wrath-greatsword'],
+    perforante: ['dagger', 'javelin', 'spear', 'light-crossbow', 'dart', 'shortbow', 'lance', 'pike', 'rapier', 'shortsword', 'trident', 'war-pick', 'blowgun', 'hand-crossbow', 'heavy-crossbow', 'longbow', 'musket', 'pistol', 'morningstar'],
+    contundente: ['club', 'greatclub', 'light-hammer', 'mace', 'quarterstaff', 'unarmed', 'sling', 'flail', 'maul', 'warhammer'],
+  };
+  function tipoDañoArma(w) {
+    if (w.dmgType) return w.dmgType;
+    const b = _baseArma(w);
+    if (!b) return null;
+    return Object.keys(_TIPO_DAÑO).find(t => _TIPO_DAÑO[t].includes(b.id)) || null;
   }
 
   function _propsArma(w) {
@@ -848,10 +895,15 @@ const Characters = (() => {
     if (aDistancia && estilos.has('fs-archery')) { ataque += 2; notas.push('+2 Archery'); desgloseAtaque.push({ v: 2, l: 'Archery' }); }
 
     let modDaño = mod;
-    if (enSecundaria && mod > 0 && !estilos.has('fs-two-weapon')) {
+    const feats = featsDe(char);
+    const ballesta = /crossbow|ballesta/i.test(((_baseArma(w) || {}).name || '') + ' ' + (w.name || ''));
+    // Crossbow Expert (2024): el ataque extra de Light con una ballesta Light sí suma el modificador
+    const ceBallesta = enSecundaria && feats.has('crossbow expert') && ballesta && props.some(p => /^Light/i.test(p));
+    if (enSecundaria && mod > 0 && !estilos.has('fs-two-weapon') && !ceBallesta) {
       modDaño = 0;
       notas.push('Ataque extra de Light: sin modificador al daño');
     }
+    if (ceBallesta) notas.push('Crossbow Expert: el ataque extra suma tu modificador');
     const otrosDaño = extra('damage') + _sumBuffs(w.buffs, 'damage') + bonoObjetos(char, 'damage');
     const desgloseDaño = [{ v: modDaño, l: STAT_ABR[statKey] }, { v: magico, l: 'Mágica' }, { v: otrosDaño, l: 'Otros' }];
     let dañoFijo = modDaño + magico + otrosDaño;
@@ -860,6 +912,18 @@ const Characters = (() => {
     if (!aDistancia && !enSecundaria && !dosManos && !otraArma && estilos.has('fs-dueling')) {
       dañoFijo += 2; notas.push('+2 Dueling'); desgloseDaño.push({ v: 2, l: 'Dueling' });
     }
+    // Great Weapon Master (2024): con arma Pesada, al golpear como parte de la acción de Ataque, + BC al daño
+    if (feats.has('great weapon master') && props.some(p => /^Heavy/i.test(p))) {
+      const pb = calcProfBonus(char.nivel);
+      dañoFijo += pb; notas.push(`+${pb} Great Weapon Master (en la acción de Ataque)`); desgloseDaño.push({ v: pb, l: 'GWM' });
+    }
+    const tipo = tipoDañoArma(w);
+    if (feats.has('slasher') && tipo === 'cortante') notas.push('Slasher: 1/turno −3 m de velocidad · crítico: desventaja en sus ataques');
+    if (feats.has('piercer') && tipo === 'perforante') notas.push('Piercer: 1/turno repites un dado de daño · crítico: un dado extra');
+    if (feats.has('crusher') && tipo === 'contundente') notas.push('Crusher: 1/turno empujas 1,5 m · crítico: ventaja contra él');
+    if (feats.has('savage attacker')) notas.push('Savage Attacker: 1/turno tiras el daño 2 veces y eliges');
+    if (aDistancia && feats.has('sharpshooter')) notas.push('Sharpshooter: ignoras cobertura media y ¾ · sin desventaja a 1,5 m ni a largo alcance');
+    if (ballesta && feats.has('crossbow expert') && !ceBallesta) notas.push('Crossbow Expert: ignoras Loading · sin desventaja a 1,5 m');
     if (estilos.has('fs-thrown-weapon') && props.some(p => /^Thrown/i.test(p))) notas.push('+2 al daño si la arrojás (Thrown Weapon Fighting)');
     if (estilos.has('fs-great-weapon') && (dosManos || props.some(p => /^Versatile/i.test(p)))) notas.push('Great Weapon Fighting: 1 y 2 en el dado de daño cuentan como 3');
     // Versátil: a dos manos usa el dado mayor, pero solo con la otra mano
@@ -5408,9 +5472,9 @@ const Characters = (() => {
       fullDesc:'Polearm Master (PHB 2024)\n\nRequisito: Nivel 4+, FUE o DES 13+\n\n• Aumento de característica: +1 a FUE o DES (máx 20).\n• Pole Strike: justo después de tomar la acción de Ataque y atacar con un bastón, una lanza o un arma con las propiedades Pesada y Alcance, puedes usar una Acción adicional para atacar cuerpo a cuerpo con el otro extremo. El daño es contundente y el dado de daño de ese ataque es d4.\n• Reactive Strike: mientras empuñas una de esas armas, puedes usar tu Reacción para hacer un ataque cuerpo a cuerpo contra una criatura que entre en el alcance que tienes con ella.' },
     { id:'feat-sentinel',         name:'Sentinel',              category:'Combate', prereq:'Nivel 4+, FUE o DES 13+', asi:['for','des'], desc:'+1 FUE o DES. Ataque de oportunidad contra quien a 1,5 m se destraba o golpea a otro que no seas tú. Si impactas con un ataque de oportunidad, su velocidad queda en 0 este turno.',
       fullDesc:'Sentinel (PHB 2024)\n\nRequisito: Nivel 4+, FUE o DES 13+\n\n• Aumento de característica: +1 a FUE o DES (máx 20).\n• Guardian: justo después de que una criatura a 1,5 m de ti tome la acción de Destrabarse o impacte con un ataque a un objetivo que no seas tú, puedes hacerle un ataque de oportunidad.\n• Halt: cuando impactas a una criatura con un ataque de oportunidad, su velocidad se reduce a 0 durante el resto del turno en curso.' },
-    { id:'feat-sharpshooter',     name:'Sharpshooter',          category:'Combate', prereq:'Nivel 4+, DES 13+', asi:['des'], desc:'-5 al golpe para +10 al daño con armas a distancia. Ignoras cobertura media y tres cuartos. Sin penalización de largo alcance.', fullDesc:'' },
+    { id:'feat-sharpshooter',     name:'Sharpshooter',          category:'Combate', prereq:'Nivel 4+, DES 13+', asi:['des'], desc:'+1 DES. Con armas a distancia: ignoras cobertura media y tres cuartos, no tienes desventaja a 1,5 m de un enemigo ni a largo alcance. (En 2024 ya no existe el −5/+10.)', fullDesc:'' },
     { id:'feat-crossbow-expert',  name:'Crossbow Expert',       category:'Combate', prereq:'Nivel 4+, DES 13+', asi:['des'], desc:'+1 DES. Ignorás la propiedad Loading de las ballestas. Sin desventaja al disparar en cuerpo a cuerpo. Sumás tu modificador al daño del ataque extra de Light.', fullDesc:'' },
-    { id:'feat-dual-wielder',     name:'Dual Wielder',          category:'Combate', prereq:'Nivel 4+, FUE o DES 13+', asi:['for','des'], desc:'+1 CA con dos armas. Puedes two-weapon fight con armas no ligeras. Desenfundas/enfundas dos armas a la vez.', fullDesc:'' },
+    { id:'feat-dual-wielder',     name:'Dual Wielder',          category:'Combate', prereq:'Nivel 4+, FUE o DES 13+', asi:['for','des'], desc:'+1 FUE o DES. Cuando tomas la acción de Ataque y atacas con un arma Light, puedes hacer un ataque extra como acción adicional con otra arma cuerpo a cuerpo que no sea a dos manos, aunque no sea Light. Desenfundas o enfundas dos armas a la vez. (En 2024 ya no da +1 CA.)', fullDesc:'' },
     { id:'feat-shield-master',    name:'Shield Master',         category:'Combate', prereq:'Nivel 4+, entrenamiento con Escudos', asi:['for'], desc:'+1 FUE. Una vez por turno, al impactar cuerpo a cuerpo en la acción de Ataque, golpe de escudo: TS de FUE o lo empujas 1,5 m o queda Derribado. Reacción: si superas una TS de DES de mitad de daño, no recibes daño.',
       fullDesc:'Shield Master (PHB 2024)\n\nRequisito: Nivel 4+, entrenamiento con Escudos\n\n• Aumento de característica: +1 a FUE (máx 20).\n• Shield Bash: si atacas a una criatura a 1,5 m como parte de la acción de Ataque y la impactas con un arma cuerpo a cuerpo, puedes golpearla con el escudo equipado: salvación de FUE (CD 8 + FUE + competencia); si falla, la empujas 1,5 m o la dejas Derribada. Una vez en cada uno de tus turnos.\n• Interpose Shield: si sufres un efecto que permite una salvación de DES para recibir solo la mitad del daño, puedes usar tu Reacción para no recibir daño si la superas, mientras empuñas un escudo.' },
     { id:'feat-mobile',           name:'Mobile',                category:'Combate', prereq:null, obsoleto2014:true, desc:'+10 ft de velocidad. Al Dash en terreno difícil no gastas extra. Si atacas a alguien (golpee o no), no provoca opp attack en tu turno.', fullDesc:'' },
@@ -5434,7 +5498,7 @@ const Characters = (() => {
     { id:'feat-skulker',          name:'Skulker',               category:'Utilidad', prereq:'Nivel 4+, DES 13+', asi:['des'], desc:'+1 DES. Visión ciega de 10 pies. Ventaja en Sigilo al usar la acción Esconderse en combate. Fallar un ataque estando escondido no revela tu posición.', fullDesc:'' },
     { id:'feat-inspiring-leader', name:'Inspiring Leader',      category:'Utilidad', prereq:'Nivel 4+, SAB o CAR 13+', asi:['sab','car'], desc:'10 min de inspiración a hasta 6 aliados que te puedan escuchar. Cada uno gana Temp HP = tu nivel + mod CAR. 1 uso por Short/Long Rest.', fullDesc:'' },
     { id:'feat-lucky',            name:'Lucky',                 category:'Utilidad', prereq:null, origin:true, desc:'3 puntos de suerte (se recuperan en Long Rest). Gastas uno para tirar un d20 adicional en ataque/check/save y eliges cuál resultado usar. También puedes forzar a que el atacante tire de vuelta y te quedas con el resultado más bajo.', fullDesc:'' },
-    { id:'feat-alert',            name:'Alert',                 category:'Utilidad', prereq:null, origin:true, desc:'+5 a iniciativa. No puedes ser sorprendido mientras estés consciente. Los enemigos ocultos no ganan ventaja en ataques contra ti.', fullDesc:'' },
+    { id:'feat-alert',            name:'Alert',                 category:'Utilidad', prereq:null, origin:true, desc:'Sumas tu Bono de Competencia a la iniciativa (la ficha lo suma sola). Justo después de tirar iniciativa puedes intercambiarla con un aliado voluntario en el combate, si ninguno está Incapacitado.', fullDesc:'' },
     { id:'feat-tough',            name:'Tough',                 category:'Utilidad', prereq:null, origin:true, desc:'HP máximo aumenta en 2 × tu nivel (retroactivo). En cada nivel futuro HP máximo aumenta 2 puntos extra adicionales.', fullDesc:'' },
     { id:'feat-skilled',          name:'Skilled',               category:'Utilidad', prereq:null, origin:true, desc:'Ganas proficiencia en 3 skills o herramientas a elección (cualquier combinación).', fullDesc:'' },
     { id:'feat-telekinetic',      name:'Telekinetic',           category:'Utilidad', prereq:'Nivel 4+', asi:['int','sab','car'], desc:'+1 INT/SAB/CAR. Conocés Mano de Mago sin componentes verbales ni somáticos, invisible y con +30 pies de alcance. Acción adicional: empujás o atraés 5 pies a una criatura (salvación de FUE).', fullDesc:'' },
@@ -7443,7 +7507,7 @@ const Characters = (() => {
     getCompanionHitDice,
     getWeaponMasteryCount,
     getWeaponMasteryOptions,
-    ajustarHPPorCON, partirNombre,
+    ajustarHPPorCON, partirNombre, featsDe, tieneFeat, tipoDañoArma,
     AMMO_TYPES, getAmmoType, getAmmoItem, normalizarMunicion, TERRENOS_TIERRA, buscarConjuroPorNombre, BESTIAS_WILD_SHAPE, formasConocidasWildShape, limiteWildShape, formasWildShapeDisponibles, formaWildShapeActiva,
     PAQUETES_EQUIPO, contenidoPaquete, abrirPaquetes,
     categoriaArma, competenteConArma,
