@@ -759,6 +759,9 @@ const Characters = (() => {
     if (armor.add_dex) ca += desMod;
     ca += _itemStatBonus(armor, 'ac');
     ca += bonus;
+    // Defense (estilo de combate): +1 con armadura puesta. Antes era un bono
+    // manual, y al cambiar de estilo el +1 quedaba pegado.
+    if (!isUnarmored && _estilosDeCombate(char).has('fs-defense')) ca += 1;
     return ca;
   }
 

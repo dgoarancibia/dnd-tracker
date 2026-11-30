@@ -138,6 +138,13 @@ const App = (() => {
     //    Solo él; los demás ya tienen su equipo cargado a mano.
     if (/^torvald/i.test(c.name || '') && Characters.abrirPaquetes(c.consumables)) changed = true;
     if (Characters.normalizarMunicion(c.consumables)) changed = true;
+    // 0a. Defense ahora suma solo en calcCA: el +1 manual que se cargaba a mano se quita una vez.
+    //     Aztram cambió Defense por Dueling (2026-11-30) y su +1 manual quedó pegado: también se quita.
+    if (!c._defensaAuto && c.bonuses && (c.bonuses.ca || 0) >= 1) {
+      const fs = ['fighting-style', 'fighting-style-2', 'fighting-style-r'].map(k => c.choices && c.choices[k]);
+      if (fs.includes('fs-defense') || (c.id === 'char-1779140594549-8vpnc' && fs[0] === 'fs-dueling')) { c.bonuses.ca -= 1; changed = true; }
+    }
+    if (!c._defensaAuto) { c._defensaAuto = true; changed = true; }
     // 0b. Regla de mesa de Torvald: cambiar de bestia en cualquier momento.
     if (/^torvald/i.test(c.name || '') && _subclasesDe(c).some(([s]) => /beast master/i.test(s)) && Array.isArray(c.features)
         ) {
