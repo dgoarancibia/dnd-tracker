@@ -6817,10 +6817,15 @@ const Characters = (() => {
               // value.asiStat lo elige el jugador cuando el feat ofrece
               // varias opciones; si no vino, se usa la única que hay.
               const stat = value.asiStat || (featDef.asi.length === 1 ? featDef.asi[0] : null);
-              if (stat && char.stats && char.stats[stat] != null) {
-                char.stats[stat] = Math.min(20, char.stats[stat] + 1);
+              // Solo se anota si de verdad subió: con la característica en 20
+              // no sube, y al cambiar el feat no hay que restar nada.
+              // Se anota en la elección (char.choices persiste; los rasgos se
+              // reconstruyen al cargar) para poder restarlo si se cambia el feat.
+              if (stat && char.stats && char.stats[stat] != null && char.stats[stat] < 20) {
+                char.stats[stat] += 1;
                 feature.asiAplicado = stat;
-              }
+                value.asiAplicado = stat;
+              } else if (stat) value.asiAplicado = null;
             }
           }
         }

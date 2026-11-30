@@ -77,7 +77,8 @@ const App = (() => {
           if (featDef) {
             const fId = val.featId + '-' + choiceId;
             if (!c.features.find(f => f.id === fId)) {
-              c.features.push({ id:fId, name:featDef.name, source:`Feat · Nivel ${choiceId.replace('asi-','')}`, type:'passive', action:'Pasiva', range:'Personal', recharge:null, desc:featDef.desc, fullDesc:featDef.fullDesc || '' });
+              c.features.push({ id:fId, name:featDef.name, source:`Feat · Nivel ${choiceId.replace('asi-','')}`, type:'passive', action:'Pasiva', range:'Personal', recharge:null, desc:featDef.desc, fullDesc:featDef.fullDesc || '',
+                ...((val.asiAplicado || val.asiStat) ? { asiAplicado: val.asiAplicado !== undefined ? val.asiAplicado : val.asiStat } : {}) });
             }
           }
         }
@@ -9548,6 +9549,7 @@ const App = (() => {
       _char.resources = JSON.parse(JSON.stringify(snap.resources));
       _char.subclase  = snap.subclase;
       _char.skillProfs = JSON.parse(JSON.stringify(snap.skillProfs));
+      if (snap.hp) _char.hp = JSON.parse(JSON.stringify(snap.hp));
       _saveChar();
       _renderCombateTab();
       _renderHabilidadesTab();
@@ -9584,7 +9586,9 @@ const App = (() => {
       resources: JSON.parse(JSON.stringify(_char.resources || [])),
       subclase:  _char.subclase || '',
       skillProfs: JSON.parse(JSON.stringify(_char.skillProfs || [])),
+      hp:        JSON.parse(JSON.stringify(_char.hp || {})),
     };
+    const conAntes = _char.stats && _char.stats.con;
 
     // Revertir el efecto anterior antes de reabrir
     if (prev) {
@@ -9596,9 +9600,17 @@ const App = (() => {
           if (prev.stat2 && _char.stats[prev.stat2] !== undefined) _char.stats[prev.stat2] = Math.max(1, _char.stats[prev.stat2] - 1);
         } else if (prev.mode === 'feat' && prev.featId) {
           if (_char.features) {
+            /* El feat dio +1 a una característica (asiAplicado): se resta. Antes
+               solo se quitaba el rasgo y el +1 quedaba, así que cada cambio de
+               feat inflaba la característica en 1. */
+            // Elecciones guardadas antes de anotar asiAplicado: si traen asiStat, el +1 se aplicó.
+            const st = prev.asiAplicado !== undefined ? prev.asiAplicado : prev.asiStat;
+            if (st && _char.stats[st] != null) _char.stats[st] = Math.max(1, _char.stats[st] - 1);
             _char.features = _char.features.filter(f => f.id !== prev.featId && f.id !== prev.featId + '-' + choiceId);
           }
         }
+        // Si bajó la CON, el HP máximo baja en todos los niveles (y vuelve a subir al elegir)
+        Characters.ajustarHPPorCON(_char, conAntes);
       } else if (choice.type === 'pickSkills') {
         const ids = Array.isArray(prev) ? prev : [prev];
         if (_char.skillProfs) {
