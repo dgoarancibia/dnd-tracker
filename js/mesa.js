@@ -148,9 +148,9 @@ const Mesa = (() => {
         <button class="mesa-btn mc-heal" onclick="Mesa.vida(1)">Curar</button>
       </div>
       <span class="mc-sep"></span>
-      <div class="mc-ca" title="Clase de Armadura"><span class="mesa-escudo">${ca}</span></div>
+      <div class="mc-ca" data-calc="${esc('CA: ' + Characters.textoDesglose(Characters.desgloseCA(c), ca))}"><span class="mesa-escudo">${ca}</span></div>
       <div class="mc-vit">
-        <div><b>${sg(init)}</b><span class="mesa-lbl">Inic.</span></div>
+        <div data-calc="${esc('Iniciativa: ' + (Characters.textoDesglose(Characters.desgloseInit(c), sg(init)) || 'DES +0'))}"><b>${sg(init)}</b><span class="mesa-lbl">Inic.</span></div>
         <div><b>${esc(vel)}</b><span class="mesa-lbl">Vel.</span></div>
         <div><b>${sg(pb)}</b><span class="mesa-lbl">Comp.</span></div>
         ${cd != null ? `<div><b>${cd}</b><span class="mesa-lbl">CD</span></div>` : ''}
@@ -298,6 +298,8 @@ const Mesa = (() => {
       const noArma = no || (sinMun ? `Sin ${mun.label.toLowerCase()}` : '');
       col[tipo].push({ no: noArma, html: _fila({
         id: 'arma-' + slot, icono: _iconoArma(w), nombre: mun && mun.qty != null ? `${w.name} (${mun.qty})` : w.name, num: sg(a.ataque), dmg: daño, no: noArma,
+        numTip: 'Ataque: ' + Characters.textoDesglose(a.desgloseAtaque, sg(a.ataque)),
+        dmgTip: 'Daño: ' + [a.dado, Characters.textoDesglose(a.desgloseDaño), a.extra].filter(Boolean).join(' · '),
         sub: [mun && mun.qty == null ? `Sin ${mun.label.toLowerCase()} en Ítems` : '', enCombate && maxAtq > 1 && slot === 'mainHand' ? `ataques ${usados}/${maxAtq}${t.ataquesEco ? ` (incluye ${t.ataquesEco} extra de Unleash)` : ''}` : '',
           maes ? maes.corto : '',
           _nivelPicaro(c) && (a.sutil || a.aDistancia) ? (t.furtivo ? 'furtivo ya usado' : `+ furtivo ${Math.ceil(_nivelPicaro(c) / 2)}d6`) : '', ...a.notas].filter(Boolean).join(' · '),
@@ -322,15 +324,15 @@ const Mesa = (() => {
       if (_tieneDote(c, 'Polearm Master')) {
         const noB = t.bonus ? 'Ya usaste tu Acción adicional' : !usados ? 'Primero ataca con la acción de Ataque' : '';
         const d4 = '1d4' + (am.dañoFijo > 0 ? '+' + am.dañoFijo : am.dañoFijo < 0 ? String(am.dañoFijo) : '');
-        col.bonusAction.push({ no: noB, html: _fila({ id: 'pam-extremo', icono: _iconoArma(eq.mainHand), nombre: 'Golpe con el extremo', num: sg(am.ataque), dmg: d4, no: noB,
+        col.bonusAction.push({ no: noB, html: _fila({ id: 'pam-extremo', icono: _iconoArma(eq.mainHand), nombre: 'Golpe con el extremo', num: sg(am.ataque), numTip: 'Ataque: ' + Characters.textoDesglose(am.desgloseAtaque, sg(am.ataque)), dmg: d4, no: noB,
           sub: `${arma} · contundente · Polearm Master`,
           det: `<p>Justo después de atacar con la acción de Ataque, con el otro extremo del arma.</p><div class="mesa-acc"><button class="mesa-btn p" onclick="event.stopPropagation();Mesa.usarRasgo('bonusAction','pam-extremo')">⚔ Atacar · Acción adicional</button></div>` }) });
-        col.reaction.push({ no: noR, html: _fila({ id: 'pam-reactivo', icono: _iconoArma(eq.mainHand), nombre: 'Ataque reactivo', num: sg(am.ataque), dmg: App.sumarDaño(am.daño), no: noR,
+        col.reaction.push({ no: noR, html: _fila({ id: 'pam-reactivo', icono: _iconoArma(eq.mainHand), nombre: 'Ataque reactivo', num: sg(am.ataque), numTip: 'Ataque: ' + Characters.textoDesglose(am.desgloseAtaque, sg(am.ataque)), dmg: App.sumarDaño(am.daño), no: noR,
           sub: `Entra en tu alcance · Polearm Master`,
           det: `<p>Cuando una criatura entra en el alcance que tienes con el arma.</p><div class="mesa-acc"><button class="mesa-btn p" onclick="event.stopPropagation();Mesa.oportunidad()">⚔ Atacar · Reacción</button></div>` }) });
       }
       if (_tieneDote(c, 'Sentinel')) {
-        col.reaction.push({ no: noR, html: _fila({ id: 'sentinel', icono: _iconoArma(eq.mainHand), nombre: 'Guardián (Sentinel)', num: sg(am.ataque), dmg: App.sumarDaño(am.daño), no: noR,
+        col.reaction.push({ no: noR, html: _fila({ id: 'sentinel', icono: _iconoArma(eq.mainHand), nombre: 'Guardián (Sentinel)', num: sg(am.ataque), numTip: 'Ataque: ' + Characters.textoDesglose(am.desgloseAtaque, sg(am.ataque)), dmg: App.sumarDaño(am.daño), no: noR,
           sub: 'A 1,5 m: se destraba o golpea a otro',
           det: `<p>Ataque de oportunidad justo después de que una criatura a 1,5 m de ti se destrabe o impacte a un objetivo que no seas tú.${halt}</p><div class="mesa-acc"><button class="mesa-btn p" onclick="event.stopPropagation();Mesa.oportunidad()">⚔ Atacar · Reacción</button></div>` }) });
       }
@@ -558,11 +560,13 @@ const Mesa = (() => {
     };
   }
 
-  function _fila({ id, icono, nombre, num, sub, det, tags = '', no = '', dmg = '' }) {
+  // numTip / dmgTip: de dónde sale el número (se ve al pasar el mouse)
+  const _tip = t => t ? ` data-calc="${esc(t)}"` : '';
+  function _fila({ id, icono, nombre, num, sub, det, tags = '', no = '', dmg = '', numTip = '', dmgTip = '' }) {
     const ab = st.abierto === id;
     return `<div data-id="${id}" class="mesa-op ${ab ? 'abierto' : ''} ${no ? 'no' : ''}" onclick="Mesa.abrir('${id}')">
       <span class="mesa-t"><i class="mesa-ico" style="--m:url(../assets/${icono}.svg)"></i></span>
-      <div class="mesa-op-tx"><b>${nom(nombre)}</b>${dmg ? `<span class="mesa-golpe"><span class="mesa-num">${num}</span><span class="mesa-dmg">${esc(dmg)}</span></span>` : ''}<small>${num && !dmg ? `<span class="mesa-num">${num}</span> · ` : ''}${esc(sub)}</small>${no ? `<em class="mesa-motivo">${esc(no)}</em>` : ''}</div>
+      <div class="mesa-op-tx"><b>${nom(nombre)}</b>${dmg ? `<span class="mesa-golpe"><span class="mesa-num"${_tip(numTip)}>${num}</span><span class="mesa-dmg"${_tip(dmgTip)}>${esc(dmg)}</span></span>` : ''}<small>${num && !dmg ? `<span class="mesa-num">${num}</span> · ` : ''}${esc(sub)}</small>${no ? `<em class="mesa-motivo">${esc(no)}</em>` : ''}</div>
       ${tags}<span class="mesa-mas">›</span>
       ${ab ? `<div class="mesa-det" onclick="event.stopPropagation()">${det}</div>` : ''}
     </div>`;

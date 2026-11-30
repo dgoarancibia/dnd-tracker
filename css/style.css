@@ -9939,3 +9939,10 @@ body.diario-abierto .fab-note { opacity: 0; pointer-events: none; transform: sca
 .companion-regla { flex-basis: 100%; grid-column: 1 / -1; margin-top: 4px; padding: 6px 9px; border-radius: 6px; border: 1px dashed var(--border);
   font-size: 11.5px; line-height: 1.4; color: var(--text-mid); }
 .companion-regla b { color: var(--gold); font-weight: 600; }
+
+/* De dónde sale un número: se ve al pasar el mouse (o al tocarlo en el iPad) */
+[data-calc] { position: relative; cursor: help; }
+[data-calc]:hover::after { content: attr(data-calc); position: absolute; top: calc(100% + 6px); left: 50%; transform: translateX(-50%);
+  white-space: nowrap; padding: 5px 10px; border-radius: 7px; background: #15120e; color: #efe6d6; border: 1px solid #7a5c2a;
+  font: 500 12.5px/1.35 'Jost', sans-serif; letter-spacing: 0; text-transform: none; z-index: 900; pointer-events: none;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, .45); }

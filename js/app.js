@@ -145,6 +145,14 @@ const App = (() => {
       if (fs.includes('fs-defense') || (c.id === 'char-1779140594549-8vpnc' && fs[0] === 'fs-dueling')) { c.bonuses.ca -= 1; changed = true; }
     }
     if (!c._defensaAuto) { c._defensaAuto = true; changed = true; }
+    // 0c. Dragon's Wrath Weapon con +1d6: es el nivel Stirring, que también da +1 al ataque y al daño
+    //     (Fizban's). El catálogo lo traía como nota y el +1 nunca llegaba al arma (2026-11-30).
+    const _armasDW = [...Object.values(c.equipment || {}), ...(c.weapons || []), ...(c.consumables || [])]
+      .filter(w => w && /dragon'?s wrath/i.test(w.name || '') && w.extraDie === '1d6');
+    _armasDW.forEach(w => {
+      if (!w.bonus && !(w.bonuses && w.bonuses.attack)) { w.bonus = '+1'; changed = true; }
+      if (/A nv3: \+2d6|Adaptar tipo de daño según dragón/.test(w.notes || '')) { w.notes = Characters.NOTA_DRAGONS_WRATH; changed = true; }
+    });
     // 0b. Regla de mesa de Torvald: cambiar de bestia en cualquier momento.
     if (/^torvald/i.test(c.name || '') && _subclasesDe(c).some(([s]) => /beast master/i.test(s)) && Array.isArray(c.features)
         ) {
@@ -1486,6 +1494,7 @@ const App = (() => {
     }
 
     document.getElementById('hdrCA').textContent   = ca;
+    document.getElementById('hdrCA').dataset.calc = 'CA: ' + Characters.textoDesglose(Characters.desgloseCA(_char), ca);
     const cdBonus  = (_char.bonuses && _char.bonuses.cd)     || 0;
     const atqBonus = (_char.bonuses && _char.bonuses.ataque) || 0;
     document.getElementById('hdrCD').textContent   = cd  !== null ? cd  : '—';
@@ -1501,6 +1510,7 @@ const App = (() => {
     if (cdBox)  cdBox.classList.toggle('has-bonus',  !!cdBonus);
     if (atqBox) atqBox.classList.toggle('has-bonus', !!atqBonus);
     document.getElementById('hdrINIT').textContent = (init >= 0 ? '+' : '') + init;
+    document.getElementById('hdrINIT').dataset.calc = 'Iniciativa: ' + (Characters.textoDesglose(Characters.desgloseInit(_char), (init >= 0 ? '+' : '') + init) || 'DES +0');
     // ATK: el ataque del arma en la mano principal; sin arma, el mejor entre
     // FUE y DES más competencia.
     const armaPpal = Characters.calcArma(_char, 'mainHand');

@@ -666,11 +666,22 @@ const Characters = (() => {
     return Object.entries(char.choices || {}).filter(([k, v]) => k.startsWith('asi-') && v && v.featId === 'feat-resilient' && v.asiStat).map(([, v]) => v.asiStat);
   }
 
-  function calcInit(char) {
-    const bonus = (char.bonuses && char.bonuses.init) || 0;
-    // Alert (2024): suma tu Bono de Competencia a la iniciativa
-    const alert = tieneFeat(char, 'Alert') ? calcProfBonus(char.nivel) : 0;
-    return calcMod(char.stats.des) + bonus + alert;
+  function calcInit(char) { return desgloseInit(char).reduce((t, p) => t + p.v, 0); }
+  function desgloseInit(char) {
+    return [
+      { v: calcMod(char.stats.des), l: 'DES' },
+      // Alert (2024): suma tu Bono de Competencia a la iniciativa
+      { v: tieneFeat(char, 'Alert') ? calcProfBonus(char.nivel) : 0, l: 'Alert' },
+      { v: (char.bonuses && char.bonuses.init) || 0, l: 'Otros' },
+    ];
+  }
+  // "DES +1 · Alert +3": para mostrar de dónde sale un número (sin las partes en 0)
+  function textoDesglose(partes, total) {
+    const sg = n => (n >= 0 ? '+' : '') + n;
+    const l = (partes || []).filter(p => p.v);
+    if (!l.length) return '';
+    return l.map((p, i) => i === 0 && !/^[A-Z]{3}$|Competencia/.test(p.l) && p.v > 0 ? `${p.l} ${p.v}` : `${p.l} ${sg(p.v)}`).join(' · ')
+      + (total != null ? ` = ${total}` : '');
   }
 
   function calcHPMax(char) {
@@ -747,52 +758,54 @@ const Characters = (() => {
     }, 0);
   }
 
+  // CA = suma de sus partes; las partes se muestran al pasar el mouse sobre la CA
   function calcCA(char) {
-    // En Wild Shape la CA es la de la bestia (los rasgos de especie no se conservan)
     const forma = formaWildShapeActiva(char);
     if (forma) return forma.ca;
+    return desgloseCA(char).reduce((t, p) => t + p.v, 0);
+  }
+  function desgloseCA(char) {
+    // En Wild Shape la CA es la de la bestia (los rasgos de especie no se conservan)
+    const forma = formaWildShapeActiva(char);
+    if (forma) return [{ v: forma.ca, l: 'Forma de bestia' }];
     const eq = char.equipment || {};
     const armor = eq.armor;
     const offHand = eq.offHand;
     const desMod = calcMod(char.stats.des);
     const conMod = calcMod(char.stats.con);
     const sabMod = calcMod(char.stats.sab);
-    const manualBonus = (char.bonuses && char.bonuses.ca) || 0;
-    const statBuffsBonus = _sumBuffs(char.statBuffs && char.statBuffs.ca);
-    const itemBuffsBonus = _equipmentBuffsTotal(eq, 'ac');
     const shieldBonus = (offHand && offHand.kind === 'shield' && _slotActive(offHand))
       ? _itemStatBonus(offHand, 'ac') + (offHand.shield_bonus != null ? offHand.shield_bonus : 2)
       : 0;
     // Integrated Protection del Warforged: +1 siempre, con o sin armadura.
     const razaBonus = (RAZAS_CONFIG[char.raza] && RAZAS_CONFIG[char.raza].acBonus) || 0;
-    const bonus = manualBonus + statBuffsBonus + itemBuffsBonus + shieldBonus + razaBonus + bonoObjetos(char, 'ac');
+    const extras = [
+      { v: shieldBonus, l: 'Escudo' },
+      { v: razaBonus, l: char.raza || 'Especie' },
+      { v: _equipmentBuffsTotal(eq, 'ac') + bonoObjetos(char, 'ac'), l: 'Objetos' },
+      { v: _sumBuffs(char.statBuffs && char.statBuffs.ca), l: 'Efectos' },
+      { v: (char.bonuses && char.bonuses.ca) || 0, l: 'Otros' },
+    ];
+    const P = (base, l) => [{ v: base, l }];
+    const fin = partes => partes.concat(extras);
 
     // Unarmored Defense: solo aplica cuando el personaje no lleva armadura equipada
     const isUnarmored = !armor || (!armor.name && (armor.base_ca == null || armor.base_ca === 10) && armor.add_dex !== false);
-
     if (isUnarmored) {
-      if (char.clase === 'Bárbaro') {
-        // Bárbaro: 10 + DES + CON (el escudo sí suma)
-        return 10 + desMod + conMod + bonus;
-      }
-      if (char.clase === 'Monje') {
-        // Monje: 10 + DES + SAB (Monje no puede usar escudo, pero no lo forzamos acá)
-        return 10 + desMod + sabMod + bonus;
-      }
+      // Bárbaro: 10 + DES + CON (el escudo sí suma) · Monje: 10 + DES + SAB
+      if (char.clase === 'Bárbaro') return fin(P(10, 'Base').concat([{ v: desMod, l: 'DES' }, { v: conMod, l: 'CON' }]));
+      if (char.clase === 'Monje') return fin(P(10, 'Base').concat([{ v: desMod, l: 'DES' }, { v: sabMod, l: 'SAB' }]));
     }
-
-    // Armadura normal (o clase sin Unarmored Defense)
     // Sin armadura equipada la CA es 10 + DES: antes devolvía 10 pelado,
     // así que un Mago con DES 16 mostraba CA 10 en vez de 13.
-    if (!armor) return 10 + desMod + bonus;
-    let ca = armor.base_ca != null ? armor.base_ca : 10;
-    if (armor.add_dex) ca += desMod;
-    ca += _itemStatBonus(armor, 'ac');
-    ca += bonus;
+    if (!armor) return fin(P(10, 'Base').concat([{ v: desMod, l: 'DES' }]));
+    const partes = P(armor.base_ca != null ? armor.base_ca : 10, armor.name || 'Armadura');
+    if (armor.add_dex) partes.push({ v: desMod, l: 'DES' });
+    partes.push({ v: _itemStatBonus(armor, 'ac'), l: 'Armadura mágica' });
     // Defense (estilo de combate): +1 con armadura puesta. Antes era un bono
     // manual, y al cambiar de estilo el +1 quedaba pegado.
-    if (!isUnarmored && _estilosDeCombate(char).has('fs-defense')) ca += 1;
-    return ca;
+    if (!isUnarmored && _estilosDeCombate(char).has('fs-defense')) partes.push({ v: 1, l: 'Defense' });
+    return fin(partes);
   }
 
   // Bonus de ataque con el arma en mainHand (prof + stat + bonuses del arma + buffs).
@@ -7369,6 +7382,7 @@ const Characters = (() => {
     other: '',
   };
 
+  const NOTA_DRAGONS_WRATH = "Dragon's Wrath Weapon, nivel Stirring (rara): +1 al ataque y al daño, y +1d6 del tipo de daño del aliento del dragón al golpear. Con un 20 en el ataque, cada criatura que elijas a 1,5 m del objetivo recibe 5 de ese daño. Wakened: +2 y 2d6. Ascendant: +3 y 3d6.";
   const WEAPONS_DB = [
     // ── ARMAS SIMPLES CUERPO A CUERPO ─────────────────────────────────────────
     { id:'club',          name:'Club',              die:'1d4',  type:'melee',   properties:['Light'],              mastery:'Slow',   statUsed:'str' },
@@ -7416,12 +7430,12 @@ const Characters = (() => {
     // ── ARMAS MÁGICAS COMUNES / NOTABLES ──────────────────────────────────────
     { id:'dragons-wrath-longsword', name:"Dragon's Wrath Weapon (Espada Larga)", die:'1d8', type:'melee',
       properties:['Versatile (1d10)','Mágica +1'], mastery:'Sap', statUsed:'str',
-      extraDie:'1d6', extraType:'fire',
-      notes:'Mágica +1. +1d6 daño de fuego al golpear. A nv3: +2d6 daño y +2 al golpe. (Adaptar según tipo de dragón)' },
+      extraDie:'1d6', extraType:'fire', bonus:'+1',
+      notes:"Dragon's Wrath Weapon, nivel Stirring (rara): +1 al ataque y al daño, y +1d6 del tipo de daño del aliento del dragón al golpear. Con un 20 en el ataque, cada criatura que elijas a 1,5 m del objetivo recibe 5 de ese daño. Wakened: +2 y 2d6. Ascendant: +3 y 3d6." },
     { id:'dragons-wrath-greatsword', name:"Dragon's Wrath Weapon (Mandoble)", die:'2d6', type:'melee',
       properties:['Heavy','Two-Handed','Mágica +1'], mastery:'Graze', statUsed:'str',
-      extraDie:'1d6', extraType:'fire',
-      notes:'Mágica +1. +1d6 daño de fuego al golpear. Adaptar tipo de daño según dragón.' },
+      extraDie:'1d6', extraType:'fire', bonus:'+1',
+      notes:"Dragon's Wrath Weapon, nivel Stirring (rara): +1 al ataque y al daño, y +1d6 del tipo de daño del aliento del dragón al golpear. Con un 20 en el ataque, cada criatura que elijas a 1,5 m del objetivo recibe 5 de ese daño. Wakened: +2 y 2d6. Ascendant: +3 y 3d6." },
     { id:'flametongue',   name:'Flametongue',       die:'1d8',  type:'melee',   properties:['Versatile (1d10)','Mágica'], mastery:'Sap', statUsed:'str', extraDie:'2d6', extraType:'fire', notes:'Activa (BA): +2d6 fuego mientras arda.' },
     { id:'frost-brand',   name:'Frost Brand',       die:'1d8',  type:'melee',   properties:['Versatile (1d10)','Mágica'], mastery:'Sap', statUsed:'str', extraDie:'1d6', extraType:'cold', notes:'+1d6 frío. Resistencia al fuego mientras está sostenida.' },
     { id:'sunblade',      name:'Sun Blade',         die:'1d8',  type:'melee',   properties:['Finesse','Mágica +2'],        mastery:'Sap', statUsed:'choice', extraDie:'1d8', extraType:'radiant', notes:'Mágica +2. +1d8 radiante. Brilla como antorcha. +1d8 extra vs Undead.' },
@@ -7507,7 +7521,7 @@ const Characters = (() => {
     getCompanionHitDice,
     getWeaponMasteryCount,
     getWeaponMasteryOptions,
-    ajustarHPPorCON, partirNombre, featsDe, tieneFeat, tipoDañoArma,
+    ajustarHPPorCON, partirNombre, featsDe, tieneFeat, tipoDañoArma, NOTA_DRAGONS_WRATH, desgloseCA, desgloseInit, textoDesglose,
     AMMO_TYPES, getAmmoType, getAmmoItem, normalizarMunicion, TERRENOS_TIERRA, buscarConjuroPorNombre, BESTIAS_WILD_SHAPE, formasConocidasWildShape, limiteWildShape, formasWildShapeDisponibles, formaWildShapeActiva,
     PAQUETES_EQUIPO, contenidoPaquete, abrirPaquetes,
     categoriaArma, competenteConArma,
