@@ -1266,6 +1266,12 @@ const Characters = (() => {
     };
   }
 
+  // PG al subir hasta `nivel` con el valor fijo del dado (+ CON + especie por nivel).
+  function pgFijosPorSubir(char, nivel) {
+    const h = getHPGainHelp(char);
+    return h ? h.fixedTotal * Math.max(0, nivel - (char.nivel || 1)) : 0;
+  }
+
   // Retorna cantidad de cantrips que puede conocer según clase y nivel
   function getCantripsKnown(char) {
     if (esArcaneTrickster(char)) return AT_TRUCOS[Math.min(char.nivel || 1, 20) - 1];
@@ -6052,11 +6058,12 @@ const Characters = (() => {
   // Dwarven Toughness). Por eso NO se vuelve a sumar acá: hacerlo lo duplicaría.
   // Al saltar varios niveles de golpe el usuario ajusta el total a mano.
   function applyLevelUp(char, newLevel, hpGained) {
+    const subidos = Math.max(0, newLevel - (char.nivel || 1));
     char.nivel = newLevel;
     char.hp.max += hpGained;
     char.hp.current = Math.min(char.hp.current + hpGained, char.hp.max);
     char.hitDice.max = newLevel;
-    char.hitDice.current = Math.min(char.hitDice.current + 1, newLevel);
+    char.hitDice.current = Math.min(char.hitDice.current + subidos, newLevel);
 
     // Sincronizar classes[0].level con el nivel principal
     if (!char.classes || !char.classes.length) {
@@ -7800,6 +7807,6 @@ const Characters = (() => {
     applySubraza,
     applySubclase,
     buildLursey,
-    applyLevelUp,
+    applyLevelUp, pgFijosPorSubir,
   };
 })();

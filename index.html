@@ -1522,7 +1522,7 @@
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script src="js/storage.js?v=60"></script>
-<script src="js/characters.js?v=171"></script>
+<script src="js/characters.js?v=172"></script>
 <script src="js/memorial.js?v=1"></script>
 <script type="module" src="js/firebase.js?v=8"></script>
 <!-- cloud.js también aquí: sincroniza la LISTA de personajes al iniciar sesión -->
@@ -2848,16 +2848,25 @@ function saveCreateModal() {
   if (_editId) {
     const c = Storage.getChar(_editId);
     if (c) {
+      const conAntes = c.stats && c.stats.con;
+      const subPrincipal = c.clase === _selectedClase ? ((c.classes && c.classes[0] && c.classes[0].subclass) || c.subclase || '') : '';
+      mainClass.subclass = subPrincipal;
+      secondaries.forEach(s => {
+        const v = (c.classes || []).slice(1).find(x => x.name === s.name);
+        if (v && !s.subclass) s.subclass = v.subclass || '';
+      });
       c.name       = name;
       c.raza       = _selectedRaza;
       c.subraza    = _selectedSubraza;
       c.trasfondo  = _selectedTrasfondo;
       c.clase      = _selectedClase;
-      c.nivel      = nivel;
       c.classes    = allClasses;
       c.stats      = _wizCollectStats();
+      // PG: la CON cambia todos los niveles, y cada nivel nuevo suma dado fijo + CON + especie
+      Characters.ajustarHPPorCON(c, conAntes);
+      const pg = Characters.pgFijosPorSubir(c, nivel);
       c.spellSlots = Characters.calcMulticlassSlots(allClasses);
-      Characters.applyLevelUp(c, nivel, 0);
+      Characters.applyLevelUp(c, nivel, pg);
       Storage.saveChar(c);
     }
     showToast('Personaje actualizado');
@@ -2869,10 +2878,6 @@ function saveCreateModal() {
     // Stats
     const wizStats = _wizCollectStats();
     newChar.stats = wizStats;
-    const conMod = Math.floor((wizStats.con - 10) / 2);
-    const hitDie = newChar.hitDie || 8;
-    newChar.hp.max     = hitDie + (nivel - 1) * (Math.floor(hitDie / 2) + 1) + conMod * nivel;
-    newChar.hp.current = newChar.hp.max;
 
     // Bonus de stats del Origen (D&D 2024) — fijado por el trasfondo
     const bonus2 = document.getElementById('cmBonus2')?.value;
@@ -2891,6 +2896,10 @@ function saveCreateModal() {
       if (n) newChar.raza = n;
       if (t) newChar.speciesTraits = t;
     }
+    // PG al final: con la CON ya subida por el Origen y el bonus de especie (Enano: +1 por nivel)
+    const pgBonus = (Characters.getHPGainHelp(newChar) || {}).raceBonus || 0;
+    newChar.hp.max     = Math.max(nivel, Characters.calcHPMaxSuggested(newChar)) + pgBonus * nivel;
+    newChar.hp.current = newChar.hp.max;
     const extraTraits = document.getElementById('cmExtraTraits')?.value.trim();
     if (extraTraits) newChar.speciesTraits = (newChar.speciesTraits ? newChar.speciesTraits+'\n' : '') + extraTraits;
 
@@ -3159,7 +3168,7 @@ document.addEventListener('keydown', e => {
   } catch(e) {}
 })();
 // ── SW Update — mismo mecanismo que app.html ─────────────────────────────────
-var _SW_EXPECTED_IDX = 561;
+var _SW_EXPECTED_IDX = 562;
 (function() {
   if (!('serviceWorker' in navigator)) return;
   function _forceUpdate(regs) {

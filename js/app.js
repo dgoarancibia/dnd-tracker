@@ -8911,7 +8911,10 @@ const App = (() => {
     const trasfondo = document.getElementById('es-trasfondo').value.trim();
     const deity     = document.getElementById('es-deity').value.trim();
 
-    if (_char.nivel !== nivel)        { _char.nivel      = nivel;      changed = true; }
+    // Subir el nivel desde acá pasa por applyLevelUp (más abajo): antes solo cambiaba
+    // el número y se perdían los PG (dado, CON y especie), espacios y Mejora.
+    const nivelAntes = _char.nivel;
+    if (nivel < nivelAntes)           { _char.nivel      = nivel;      changed = true; }
     if (_char.hp.max !== hpMax)       { _char.hp.max     = hpMax;
                                         if (_char.hp.current > hpMax) _char.hp.current = hpMax;
                                         changed = true; }
@@ -8926,6 +8929,13 @@ const App = (() => {
     let ajusteCON = 0;
     if (_char.stats.con !== conAntes && hpMax === hpMaxAntes) {
       ajusteCON = Characters.ajustarHPPorCON(_char, conAntes);
+    }
+    let pgNivel = 0;
+    if (nivel > nivelAntes) {
+      // Valor fijo del dado; si escribiste el HP a mano, manda tu número.
+      if (hpMax === hpMaxAntes) pgNivel = Characters.pgFijosPorSubir(_char, nivel);
+      Characters.applyLevelUp(_char, nivel, pgNivel);
+      changed = true;
     }
 
     if (changed) {
@@ -8954,7 +8964,13 @@ const App = (() => {
       _renderActiveTab();
       showToast(ajusteCON
         ? `✓ CON ${conAntes} → ${_char.stats.con}: ${ajusteCON > 0 ? '+' : ''}${ajusteCON} HP máx (${_char.nivel} niveles)`
+        : pgNivel ? `✓ Nivel ${nivel}: +${pgNivel} HP máx (dado fijo + CON + especie)`
         : '✓ Personaje actualizado');
+      // Las elecciones de los niveles ganados (Mejora, subclase…), igual que "Subir de Nivel"
+      if (nivel > nivelAntes) {
+        const pend = Characters.getPendingChoices(_char, nivel, nivelAntes);
+        if (pend.length) openChoicesQueue(pend, () => { _renderHeader(); _renderActiveTab(); });
+      }
     }
   }
 
@@ -10225,9 +10241,7 @@ const App = (() => {
     const hpGained = _luHPTotal().total;
     const newProf = Characters.calcProfBonus(newLevel);
     const oldProf = Characters.calcProfBonus(_char.nivel);
-    const newCD = _char.spellcastingStat
-      ? 8 + newProf + Characters.calcMod(_char.stats[_char.spellcastingStat])
-      : null;
+    const newCD = _char.spellcastingStat ? Characters.calcCD({ ..._char, nivel: newLevel }) : null;
 
     // Calcular slots usando multiclase (actualizar nivel de clase principal)
     const previewClasses = (_char.classes && _char.classes.length
