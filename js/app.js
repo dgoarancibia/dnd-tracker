@@ -69,19 +69,9 @@ const App = (() => {
 
     // Re-aplicar features derivadas de choices (feats tomados en ASI, metamagias elegidas)
     // Estas features no vienen de CLASE_FEATURES sino de decisiones del jugador.
+    _rasgosDeFeats(c);
     if (c.choices) {
       Object.entries(c.choices).forEach(([choiceId, val]) => {
-        // Feats elegidos en ASI
-        if (choiceId.startsWith('asi-') && val && val.mode === 'feat' && val.featId) {
-          const featDef = Characters.GENERAL_FEATS && Characters.GENERAL_FEATS.find(f => f.id === val.featId);
-          if (featDef) {
-            const fId = val.featId + '-' + choiceId;
-            if (!c.features.find(f => f.id === fId)) {
-              c.features.push({ id:fId, name:featDef.name, source:`Feat · Nivel ${choiceId.replace('asi-','')}`, type:'passive', action:'Pasiva', range:'Personal', recharge:null, desc:featDef.desc, fullDesc:featDef.fullDesc || '',
-                ...((val.asiAplicado || val.asiStat) ? { asiAplicado: val.asiAplicado !== undefined ? val.asiAplicado : val.asiStat } : {}) });
-            }
-          }
-        }
         // Metamagias elegidas (pickMultiple)
         if (choiceId.startsWith('metamagic-') && Array.isArray(val)) {
           const levelNum = choiceId.replace('metamagic-', '');
@@ -96,6 +86,20 @@ const App = (() => {
         }
       });
     }
+  }
+
+  // Los feats elegidos en una Mejora no vienen de ninguna lista fija: se
+  // vuelven a poner como rasgo cada vez que los rasgos se reconstruyen.
+  function _rasgosDeFeats(c) {
+    if (!Array.isArray(c.features)) c.features = [];
+    Object.entries(c.choices || {}).forEach(([choiceId, val]) => {
+      if (!choiceId.startsWith('asi-') || !val || val.mode !== 'feat' || !val.featId) return;
+      const featDef = (Characters.GENERAL_FEATS || []).find(f => f.id === val.featId);
+      const fId = val.featId + '-' + choiceId;
+      if (!featDef || c.features.some(f => f.id === fId)) return;
+      c.features.push({ id:fId, name:featDef.name, source:`Feat · Nivel ${choiceId.replace('asi-','')}`, type:'passive', action:'Pasiva', range:'Personal', recharge:null, desc:featDef.desc, fullDesc:featDef.fullDesc || '',
+        ...((val.asiAplicado || val.asiStat) ? { asiAplicado: val.asiAplicado !== undefined ? val.asiAplicado : val.asiStat } : {}) });
+    });
   }
 
   // ── _syncCharData: aplica migraciones y syncs al personaje activo ───────────
@@ -393,6 +397,7 @@ const App = (() => {
       }
     }
 
+    if (Characters.syncConjurationAdept(c)) changed = true;
     if (_syncAlientoDW(c)) changed = true;
     return changed;
   }
@@ -688,6 +693,10 @@ const App = (() => {
       // Rasgos con nivelMin (los que ganó al subir de nivel) solo si ya los tiene.
       _char.features     = freshLursey.features.filter(f => !f.nivelMin || f.nivelMin <= (_char.nivel || 1));
       _char.choices = { ...(freshLursey.choices || {}), ...(_char.choices || {}) };
+      // Sus rasgos y conjuros se rehacen en cada carga: el feat elegido al subir
+      // de nivel (y los conjuros que da) hay que volver a ponerlo.
+      _rasgosDeFeats(_char);
+      Characters.syncConjurationAdept(_char);
       // Bastión (DMG 2024): la mesa lo agregó en 2026-11; se crea vacío y
       // ella elige sus instalaciones.
       if (!_char.bastion && typeof Bastion !== 'undefined') _char.bastion = Bastion.nuevo();
@@ -7196,11 +7205,18 @@ const App = (() => {
     const dc = Math.max(10, Math.floor(damage / 2));
     document.getElementById('concAlertText').textContent =
       `Recibiste ${damage} daño. Tienes ${name} activo.`;
-    document.getElementById('concAlertDC').textContent = `Save CON DC ${dc}`;
+    const sv = Characters.salvacionConcentracion(_char, spell);
+    document.getElementById('concAlertDC').textContent = `Save CON DC ${dc} · ${_textoSaveConc(sv)}`;
     const alert = document.getElementById('concAlert');
     alert.classList.add('show');
     clearTimeout(_concAlertTimer);
     _concAlertTimer = setTimeout(() => alert.classList.remove('show'), 8000);
+  }
+
+  // "tira +7 (CON +2 · Conjuration Adept +5) con ventaja"
+  function _textoSaveConc(sv) {
+    const det = sv.partes.length > 1 ? ` (${Characters.textoDesglose(sv.partes)})` : '';
+    return `tira ${sv.total >= 0 ? '+' : ''}${sv.total}${det}${sv.ventaja ? ' con ventaja' : ''}`;
   }
 
   function closeConcAlert() {
@@ -9192,6 +9208,7 @@ const App = (() => {
             <div class="choice-opt-content">
               <strong>${_nmEs(f.name)}</strong>${asiHTML && asi.length === 1 ? ' ' + asiHTML : ''}
               ${f.obsoleto2014 ? '<span style="font-size:10px;color:var(--red-light,#e05c2a);display:block;">No existe en el PHB 2024</span>' : ''}
+              ${f.libro ? `<span style="font-size:10px;color:var(--gold-dim);display:block;">${f.libro}</span>` : ''}
               ${f.prereq ? `<span style="font-size:10px;color:var(--gold-dim);display:block;">Req: ${f.prereq}</span>` : ''}
               <span class="choice-opt-desc">${f.desc}</span>
               ${asi.length > 1 ? asiHTML : ''}

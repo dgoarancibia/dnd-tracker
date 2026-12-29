@@ -751,6 +751,12 @@ const Mesa = (() => {
       daño: `${a.damageDie}+${a.damageBonus + sab}${nivel >= 11 ? ' ×2' : ''}` };
   }
 
+  // Lo que se tira para no perder la concentración si te pegan
+  function _saveConc(c, sp) {
+    const sv = Characters.salvacionConcentracion(c, sp);
+    return `<small class="mesa-conc-sv"${sv.partes.length > 1 ? ` data-calc="${esc(Characters.textoDesglose(sv.partes, sv.total))}"` : ''}>Salvación CON <strong>${sv.total >= 0 ? '+' : ''}${sv.total}</strong>${sv.ventaja ? ' con ventaja' : ''}</small>`;
+  }
+
   /* ══ Columna derecha: bloques según lo que tenga el personaje ══ */
   function _apoyo(c, tab) {
     const bloques = [];
@@ -759,6 +765,7 @@ const Mesa = (() => {
     const bloqueConc = lanzador ? `<section><div class="mesa-sec">Concentración</div><div class="mesa-card mesa-conc">
       ${conc || c.concentration ? `<span class="mesa-lbl">Activa</span><b>${nom(conc ? conc.name : c.concentration)}</b>
         ${conc && conc.duration ? `<small>${esc(conc.duration.replace(/^Concentraci[oó]n\s*\(?|\)$/gi, ''))}</small>` : ''}
+        ${_saveConc(c, conc)}
         <button class="mesa-btn" onclick="App.setConc(null)">Terminar</button>` : '<span class="mesa-vacio">Ninguna</span>'}</div></section>` : '';
 
     const bestia = _bestia(c);
@@ -991,7 +998,7 @@ const Mesa = (() => {
     const nivel = sp.level === 0 ? 'TRUCO' : `NV ${sp.level}`;
     const opEsp = sp.level > 0 ? (App.castOptions(sp.id) || { free: false, slots: [] }) : null;
     const tags = [sp.level === 0 ? `<span class="mesa-tg">${nivel}</span>` : '', sp.concentration ? '<span class="mesa-tg">CONC</span>' : '',
-      sp.domain ? `<span class="mesa-tg d">◆ ${/Cl[ée]rigo/.test(c.clase || '') ? 'DOMINIO' : 'SIEMPRE'}</span>` : '',
+      sp.domain ? `<span class="mesa-tg d">◆ ${/Cl[ée]rigo/.test(c.clase || '') && !sp.porFeat ? 'DOMINIO' : 'SIEMPRE'}</span>` : '',
       sp.mi && !(sp.level > 0 && opEsp && opEsp.free) ? '<span class="mesa-tg d">GRATIS</span>' : '', sp.ritual ? '<span class="mesa-tg">RITUAL</span>' : '', corta ? `<span class="mesa-tg a">${corta}</span>` : ''].join('');
     const id = (via === 'reaction' ? 'sp-wc-' : via === 'other' ? 'sp-fc-' : 'sp-') + sp.id, ab = st.abierto === id;
     const prep = preparado(c, sp);

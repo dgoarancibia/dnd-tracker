@@ -717,6 +717,70 @@ const Characters = (() => {
     return mod + (hasProf ? prof : 0) + bonusGlobal + bonusStat + bonoObjetos(char, 'save');
   }
 
+  /* ── Conjuration Adept (Arcana Unleashed) ───────────────────────────────
+     Conjuros siempre preparados según los espacios que tiene el personaje, y
+     bono a la salvación de concentración con conjuros de Conjuración. */
+  const CONJURATION_ADEPT_SPELLS = [[1, 'Entangle'], [2, 'Misty Step'], [3, 'Conjure Animals'], [4, 'Dimension Door'], [5, 'Conjure Elemental']];
+  // Conjuros 2024 de la escuela de Conjuración que piden concentración
+  const CONJURACION_CONCENTRACION = new Set(['Ensnaring Strike', 'Entangle', 'Fog Cloud', 'Cloud of Daggers', 'Summon Beast', 'Web',
+    'Call Lightning', 'Conjure Animals', 'Conjure Constructs', 'Hunger of Hadar', 'Sleet Storm', 'Spirit Guardians', 'Stinking Cloud', 'Summon Fey',
+    'Conjure Minor Elementals', 'Conjure Vermin', 'Conjure Woodland Beings', 'Doomtide', "Evard's Black Tentacles", 'Giant Insect', 'Grasping Vine',
+    'Summon Aberration', 'Summon Construct', 'Summon Elemental', 'Banishing Smite', 'Cloudkill', 'Conjure Elemental', 'Insect Plague', 'Summon Celestial',
+    'Summon Dragon', 'Summon Plant', 'Tree Stride', 'Arcane Gate', 'Conjure Fey', 'Summon Dinosaur', 'Summon Fiend', 'Wall of Thorns', 'Conjure Celestial',
+    'Incendiary Cloud', 'Maze', 'Tsunami', 'Blade of Disaster', 'Gate', 'Storm of Vengeance', 'Buzzing Bee', 'Chilling Fog'].map(n => n.toLowerCase()));
+  const _nombreLimpio = n => String(n || '').replace(/\s*[†◆●○✦]\s*$/, '').trim().toLowerCase();
+
+  function _nivelEspacioMax(char) {
+    const n = Object.entries(char.spellSlots || {}).filter(([, s]) => s && s.max > 0).map(([k]) => Number(k)).filter(k => k > 0);
+    return n.length ? Math.max(...n) : _maxSpellLevelAt(char.clase, char.nivel || 1, char);
+  }
+
+  /* Agrega (o marca, si ya los tenía) los conjuros del feat, y los devuelve a
+     su estado anterior si el feat se cambió por otro. True si algo cambió. */
+  function syncConjurationAdept(char) {
+    if (!char) return false;
+    const ID = 'conjuration-adept';
+    const max = tieneFeat(char, 'Conjuration Adept') ? _nivelEspacioMax(char) : 0;
+    const van = CONJURATION_ADEPT_SPELLS.filter(([n]) => n <= max).map(([, nombre]) => nombre);
+    if (!van.length && !(char.spells || []).some(s => s.porFeat === ID)) return false;
+    if (!Array.isArray(char.spells)) char.spells = [];
+    let cambio = false;
+    // Sobra si ya no corresponde, o si otra fuente (terreno, juramento…) lo da siempre preparado
+    const sobra = s => s.porFeat === ID && (!van.some(n => n.toLowerCase() === _nombreLimpio(s.name))
+      || char.spells.some(o => o !== s && o.domain && !o.porFeat && _nombreLimpio(o.name) === _nombreLimpio(s.name)));
+    const fuera = char.spells.filter(sobra);
+    if (fuera.length) {
+      cambio = true;
+      char.spells = char.spells.filter(s => !(fuera.includes(s) && s.featNuevo));
+      fuera.forEach(s => { delete s.domain; delete s.alwaysLabel; delete s.porFeat; });
+    }
+    van.forEach(nombre => {
+      let sp = char.spells.find(s => _nombreLimpio(s.name) === nombre.toLowerCase());
+      if (sp && sp.domain) return;
+      if (!sp) {
+        const cat = buscarConjuroPorNombre(nombre);
+        if (!cat) return;
+        sp = { ...cat, featNuevo: true };
+        char.spells.push(sp);
+      }
+      Object.assign(sp, { domain: true, alwaysLabel: 'Conjuration Adept', porFeat: ID });
+      cambio = true;
+    });
+    return cambio;
+  }
+
+  /* Salvación de CON para mantener la concentración en `spell`:
+     { total, partes, ventaja }. Conjuration Adept suma solo con Conjuración. */
+  function salvacionConcentracion(char, spell) {
+    const partes = [{ v: calcSave(char, 'con'), l: 'CON' }];
+    if (spell && CONJURACION_CONCENTRACION.has(_nombreLimpio(spell.name)) && tieneFeat(char, 'Conjuration Adept')) {
+      const e = Object.entries(char.choices || {}).find(([k, v]) => k.startsWith('asi-') && v && v.featId === 'feat-conjuration-adept');
+      const stat = (e && e[1].asiStat) || char.spellcastingStat;
+      if (stat && char.stats[stat] != null) partes.push({ v: calcMod(char.stats[stat]), l: 'Conjuration Adept' });
+    }
+    return { total: partes.reduce((t, p) => t + p.v, 0), partes, ventaja: tieneFeat(char, 'War Caster') };
+  }
+
   function calcHPMaxSuggested(char) {
     const conMod = calcMod(char.stats.con);
     return char.hitDie + (char.nivel - 1) * (Math.floor(char.hitDie / 2) + 1) + conMod * char.nivel;
@@ -5503,6 +5567,10 @@ const Characters = (() => {
     { id:'feat-metamagic-adept',  name:'Metamagic Adept',       category:'Magia', prereq:'Capacidad de lanzar conjuros', desc:'Aprendes 2 opciones de Metamagic y ganas 2 Sorcery Points para usarlas (se recuperan en Long Rest). (Tasha\'s)', fullDesc:'' },
     { id:'feat-artificer-init',   name:'Artificer Initiate',    category:'Magia', prereq:null, desc:'Aprendes 1 cantrip de Artificer + 1 conjuro de nivel 1 (lanzable 1/día). Proficiencia en herramientas de artesano a elección.', fullDesc:'' },
     { id:'feat-ritual-caster',    name:'Ritual Caster',         category:'Magia', prereq:'Nivel 4+, INT, SAB o CAR 13+', asi:['int','sab','car'], desc:'Adquirís un libro de rituales con 2 conjuros de nivel 1 que tengan la etiqueta ritual. Puedes agregar más rituales al libro. Puedes lanzarlos como ritual sin gastar slot.', fullDesc:'' },
+    // Otros libros: `libro` se muestra en el selector
+    { id:'feat-conjuration-adept', name:'Conjuration Adept',    category:'Magia', libro:'Arcana Unleashed', prereq:'Nivel 4+, rasgo de Lanzamiento de Conjuros o Magia de Pacto', asi:['int','sab','car'],
+      desc:'+1 INT/SAB/CAR. Siempre preparados según tus espacios: Entangle (1), Misty Step (2), Conjure Animals (3), Dimension Door (4), Conjure Elemental (5). Concentrado en un conjuro de Conjuración, sumas ese modificador a la salvación de CON para mantenerlo.',
+      fullDesc:'Conjuration Adept (Arcana Unleashed)\n\nRequisito: Nivel 4+, rasgo de Lanzamiento de Conjuros o Magia de Pacto\n\n• Aumento de característica: +1 a INT, SAB o CAR (máx 20).\n• Conjuros adicionales: cuando tienes espacios de conjuro de un nivel de esta lista, tienes siempre preparados los conjuros de ese nivel y de los inferiores. Nivel 1: Entangle. Nivel 2: Misty Step. Nivel 3: Conjure Animals. Nivel 4: Dimension Door. Nivel 5: Conjure Elemental. (La ficha los agrega sola.)\n• Conjuración persistente: mientras te concentras en un conjuro de la escuela de Conjuración, sumas a las salvaciones de CON para mantener esa concentración el modificador de la característica que subiste con este feat. (La ficha lo suma en el aviso de concentración.)' },
     // Utilidad
     { id:'feat-athlete',          name:'Athlete',               category:'Utilidad', prereq:'Nivel 4+, FUE o DES 13+', asi:['for','des'], desc:'+1 FUE o DES. Levantarte solo cuesta 5 ft. Escalar no reduce tu velocidad. Salto con carrera con solo 5 ft de movimiento.', fullDesc:'' },
     { id:'feat-actor',            name:'Actor',                 category:'Utilidad', prereq:'Nivel 4+, CAR 13+', asi:['car'], desc:'+1 CAR. Ventaja en Performance/Engaño cuando te haces pasar por alguien. Puedes imitar voz/sonidos de criaturas que hayas escuchado (Perspicacia CD 14 para detectarte).', fullDesc:'' },
@@ -5927,6 +5995,7 @@ const Characters = (() => {
       }
     }
 
+    syncConjurationAdept(char); // al subir puede abrirse un nivel de espacio nuevo
     return char;
   }
 
@@ -6916,6 +6985,8 @@ const Characters = (() => {
       }
     }
 
+    if (choiceId.startsWith('asi-')) syncConjurationAdept(char);
+
     // Una mejora de CON (ASI o feat) se aplica hacia atrás en todos los niveles.
     // Al subir de nivel el HP del nivel nuevo ya se sumó con la CON vieja,
     // así que multiplicar por el nivel actual también cubre ese nivel.
@@ -7500,7 +7571,7 @@ const Characters = (() => {
     LURSEY_IFTTT,
     PRIMAL_COMPANION_BEASTS, REGLA_CAMBIO_BESTIA,
     ARMOR_CATALOG,
-    GENERAL_FEATS,
+    GENERAL_FEATS, syncConjurationAdept, salvacionConcentracion,
     METAMAGIC_OPTIONS,
     WARLOCK_SLOTS,
     WARLOCK_SLOT_LEVEL,
