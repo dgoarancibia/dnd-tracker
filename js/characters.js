@@ -1374,8 +1374,9 @@ const Characters = (() => {
       nivel: 6,
       xp: 14000,
       classes: [{ name: 'Clérigo', level: 6, subclass: 'Dominio de la Paz' }],
-      // Blessed Strikes (nv7): eligió Potent Spellcasting.
-      choices: { 'blessed-strikes': 'bs-potent-spellcasting', 'divine-order': 'protector' },
+      // Blessed Strikes (nv7): eligió Potent Spellcasting. Nivel 4: War Caster (su +1 ya está en la SAB).
+      choices: { 'blessed-strikes': 'bs-potent-spellcasting', 'divine-order': 'protector',
+        'asi-4': { mode: 'feat', featId: 'feat-war-caster', asiStat: 'sab', asiAplicado: 'sab' } },
 
       stats: { for:10, des:14, con:14, int:9, sab:19, car:14 },
 
@@ -1576,9 +1577,9 @@ const Characters = (() => {
           fullDesc: 'REGLA DE MESA (Tasha\'s Cauldron, opcional).\n\nCuando alcanzas un nivel de Clérigo que otorga Mejora de Característica (4, 8, 12, 16 y 19), puedes reemplazar un truco que aprendiste con Lanzamiento de conjuros por otro truco de la lista de Clérigo.\n\nNota 2024: el Lanzamiento de conjuros del PHB 2024 ya permite cambiar un truco cada vez que subes un nivel de Clérigo, así que esta regla queda cubierta por la de 2024.'
         },
         {
-          id: 'war-caster',
+          id: 'feat-war-caster-asi-4',
           name: 'War Caster',
-          source: 'Dote · Pasiva',
+          source: 'Feat · Nivel 4',
           type: 'passive',
           recharge: null,
           action: 'Pasiva / Reacción',

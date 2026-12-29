@@ -696,7 +696,8 @@ const App = (() => {
 
       if (!_char.ifttt || _char.ifttt.length === 0) _char.ifttt = freshLursey.ifttt;
       // Rasgos con nivelMin (los que ganó al subir de nivel) solo si ya los tiene.
-      _char.features     = freshLursey.features.filter(f => !f.nivelMin || f.nivelMin <= (_char.nivel || 1));
+      // Los feats salen de sus elecciones (_rasgosDeFeats, abajo): si cambia uno, no vuelve el viejo.
+      _char.features     = freshLursey.features.filter(f => !/^feat-/.test(f.id) && (!f.nivelMin || f.nivelMin <= (_char.nivel || 1)));
       _char.choices = { ...(freshLursey.choices || {}), ...(_char.choices || {}) };
       // Sus rasgos y conjuros se rehacen en cada carga: el feat elegido al subir
       // de nivel (y los conjuros que da) hay que volver a ponerlo.
