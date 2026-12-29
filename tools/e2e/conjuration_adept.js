@@ -71,8 +71,10 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   chk('aviso al recibir daño: CD 10 y +7', /DC 10 · tira \+7 .*Conjuration Adept \+5.* con ventaja/.test(al), al);
   await p.screenshot({ path: salida('conj_adept_aviso.png') });
   // Subida real de Lursey 7 → 8 por la ventana: dado 5 + CON 2 + Enano 1, sin volver a pedir los trucos de Magic Initiate
+  // (desde el inicio: con la ficha abierta, al recargar se guardaría encima la Lursey anterior)
+  await p.goto(URL_BASE + '/index.html', { waitUntil: 'networkidle2' });
   await p.evaluate(() => { const c = Characters.buildLursey(); Characters.applyLevelUp(c, 7, 6); Storage.saveChar(c); Storage.setActiveId(c.id); });
-  await p.reload({ waitUntil: 'networkidle2' }); await sleep(1500);
+  await p.goto(URL_BASE + '/app.html', { waitUntil: 'networkidle2' }); await sleep(1500);
   await p.evaluate(() => { App.openLevelUp(); const i = document.getElementById('luHPGained'); i.value = 5; i.dispatchEvent(new Event('input', { bubbles: true })); App.applyLevelUp(); }); await sleep(400);
   await p.evaluate(() => { App._setASIMode('feat'); document.querySelector('#asiPick-feat-conjuration-adept .feat-asi-btn[data-stat="sab"]').click(); App._saveChoice(); }); await sleep(400);
   const sube = await p.evaluate(() => { const c = App.getActiveChar(), o = document.getElementById('choiceModalOverlay'); return { max: c.hp.max, act: c.hp.current, pide: o.style.display !== 'none' ? o.innerText.slice(0, 40) : null, wc: c.features.some(f => f.name === 'War Caster') }; });
