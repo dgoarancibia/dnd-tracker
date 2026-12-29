@@ -6618,6 +6618,9 @@ const Characters = (() => {
   };
 
   function getMagicInitiateChoices(char) {
+    // Lursey ya trae resueltos los suyos en buildLursey() (los trucos no están
+    // marcados como MI): sin esto se los volvía a pedir en cada subida de nivel.
+    if (char.id === 'lursey-brumaclara') return [];
     const cfg = TRASFONDOS_CONFIG[char.trasfondo];
     const lista = cfg && MAGIC_INITIATE_LISTA[cfg.feat];
     if (!lista) return [];
