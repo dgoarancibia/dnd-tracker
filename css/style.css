@@ -3459,6 +3459,21 @@ input[type=number] { -moz-appearance: textfield; }
   border-bottom: 1px solid rgba(201,151,58,0.08);
 }
 
+/* Feats del personaje (Habilidades): resumen a la vista, detalle al tocar */
+.feats-item { padding: 10px 0; border-bottom: 1px solid rgba(201,151,58,0.08); }
+.feats-item:last-child { border-bottom: none; }
+.feats-item summary { list-style: none; cursor: pointer; position: relative; padding-right: 26px; }
+.feats-item summary::-webkit-details-marker { display: none; }
+.feats-item summary::after { content: '▸'; position: absolute; right: 4px; top: 0; font-size: 16px; color: var(--gold); }
+.feats-item[open] summary::after { content: '▾'; }
+.feats-nombre { font-size: 15px; font-weight: 600; color: var(--text); margin-right: 8px; }
+.feats-origen { font-size: 12px; color: var(--text-dim); }
+.feats-desc { display: block; margin-top: 3px; font-size: 14px; line-height: 1.45; color: var(--text); opacity: .85; }
+.feats-item[open] .feats-desc { display: none; }
+.feats-item ul { margin: 8px 0 2px; padding-left: 18px; font-size: 14px; line-height: 1.5; color: var(--text); }
+.feats-item li { margin-bottom: 6px; }
+.feats-item li b { color: var(--gold-light); }
+
 /* Historial de elecciones de nivel */
 .choice-history-row {
   display: flex;

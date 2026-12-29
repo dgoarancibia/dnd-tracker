@@ -92,6 +92,11 @@ const App = (() => {
   // vuelven a poner como rasgo cada vez que los rasgos se reconstruyen.
   function _rasgosDeFeats(c) {
     if (!Array.isArray(c.features)) c.features = [];
+    // Los ya guardados toman el texto vigente del catálogo
+    c.features.forEach(f => {
+      const d = /^(bg-)?feat-/.test(f.id || '') && Characters.fichaFeat(f.name);
+      if (d) { f.desc = d.desc; f.fullDesc = d.fullDesc || ''; }
+    });
     Object.entries(c.choices || {}).forEach(([choiceId, val]) => {
       if (!choiceId.startsWith('asi-') || !val || val.mode !== 'feat' || !val.featId) return;
       const featDef = (Characters.GENERAL_FEATS || []).find(f => f.id === val.featId);
@@ -4232,7 +4237,7 @@ const App = (() => {
 
     // Única columna: Passives, Proficiency, Rasgos Raciales, Elecciones, XP.
     // Stats/Saves/Skills viven en el sidebar fijo (_renderStatsSidebar).
-    let htmlDer = '';
+    let htmlDer = _renderFeatsHTML(c);
 
     // Info de personaje + XP al final
     const percPasiva = Characters.calcPercPasiva(c);
@@ -5565,6 +5570,47 @@ const App = (() => {
         <span class="rc-name">📋 Elecciones de Nivel</span>
       </div>
       ${rows}
+    </div>`;
+  }
+
+  /* ── Feats del personaje, con lo que hace cada uno ──────────────────────
+     Elegidos en una Mejora, del trasfondo, cargados como rasgo y el estilo de
+     combate (en 2024 también es un feat). Se ve el resumen; al tocar, el detalle. */
+  function _featsDelPersonaje(c) {
+    const lista = [];
+    const pon = (nombre, origen, d) => lista.push({ nombre, origen, desc: d.desc || '', full: d.fullDesc || '' });
+    (c.features || []).forEach(f => {
+      const d = Characters.fichaFeat(f.name);
+      if (d || /^(Feat|Dote) ·/.test(f.source || '')) pon(f.name, f.source || '', d || f);
+    });
+    const bg = Characters.TRASFONDOS_CONFIG && Characters.TRASFONDOS_CONFIG[c.trasfondo];
+    const dBg = bg && bg.feat && Characters.fichaFeat(bg.feat);
+    if (dBg && !lista.some(x => Characters.fichaFeat(x.nombre) === dBg)) pon(bg.feat, `Trasfondo · ${c.trasfondo}`, dBg);
+    const opciones = Object.values(Characters.CHOICES_CONFIG || {}).flat().flatMap(ch => (ch && ch.options) || []);
+    Object.entries(c.choices || {}).forEach(([k, v]) => {
+      const o = /^fighting-style/.test(k) && typeof v === 'string' && opciones.find(x => x.id === v);
+      if (o) pon(o.name, 'Estilo de combate', o);
+    });
+    return lista;
+  }
+
+  function _renderFeatsHTML(c) {
+    const lista = _featsDelPersonaje(c);
+    if (!lista.length) return '';
+    // El detalle repite nombre y requisito en la cabecera: aquí solo van los beneficios
+    const detalle = t => t.split('\n').filter(l => l.startsWith('•')).map(l => {
+      const m = l.slice(1).trim().match(/^([^:.]{3,45}): (.*)$/);
+      return `<li>${m ? `<b>${_esc(m[1])}.</b> ${_esc(m[2].charAt(0).toUpperCase() + m[2].slice(1))}` : _esc(l.slice(1).trim())}</li>`;
+    }).join('') || `<li>${_esc(t)}</li>`;
+    return `
+    <div class="equip-section feats-lista" style="margin-top:14px;">
+      <div class="rc-name" style="margin-bottom:6px;">Feats</div>
+      ${lista.map(f => {
+        const cab = `<span class="feats-nombre">${_nmEs(f.nombre)}</span><span class="feats-origen">${_esc(f.origen)}</span><span class="feats-desc">${fmtDesc(_esc(f.desc))}</span>`;
+        return f.full
+          ? `<details class="feats-item"><summary>${cab}</summary><ul>${fmtDesc(detalle(f.full))}</ul></details>`
+          : `<div class="feats-item">${cab}</div>`;
+      }).join('')}
     </div>`;
   }
 
