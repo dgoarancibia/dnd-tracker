@@ -846,6 +846,8 @@ const Biblioteca = (() => {
     const tags = [];
     if (isSpell) {
       if (item.castTime) tags.push(`<span class="ref-tag">${_esc(item.castTime)}</span>`);
+      const comp = Characters.componentes(item);
+      if (comp) tags.push(`<span class="ref-tag">${_esc(comp.texto)}</span>`);
       if (item.range)    tags.push(`<span class="ref-tag">${_esc(item.range)}</span>`);
       if (item.duration) tags.push(`<span class="ref-tag">${_esc(item.duration)}</span>`);
       if (item.concentration) tags.push(`<span class="ref-tag ref-tag--conc">Conc.</span>`);

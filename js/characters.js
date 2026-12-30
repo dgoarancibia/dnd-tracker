@@ -717,6 +717,127 @@ const Characters = (() => {
     return mod + (hasProf ? prof : 0) + bonusGlobal + bonusStat + bonoObjetos(char, 'save');
   }
 
+  /* ── Componentes de los conjuros ─────────────────────────────────────────
+     V verbal, S somático, C material (así lo pidió Diego; en el manual es M).
+     Por nombre y no en cada conjuro: el mismo está en varias clases. 2024:
+     SRD 5.2 cruzado con wikidot; los que no están en 2024, de su libro. */
+  const COMPONENTES_CONJURO = {
+    V: "Aura of Life|Aura of Purity|Aura of Vitality|Banishing Smite|Blindness/Deafness|Blur|Branding Smite|Circle of Power|Command|" +
+      "Crusader's Mantle|Destructive Wave|Dimension Door|Dissonant Whispers|Ensnaring Strike|Faerie Fire|Geas|Guardian of Faith|Hail of Thorns|" +
+      "Healing Word|Hunter's Mark|Immolation|Knock|Mass Healing Word|Mind Sliver|Misty Step|Otto's Irresistible Dance|Prayer of Healing|Scatter|" +
+      "Silvery Barbs|Sword Burst|Thaumaturgy|Thunder Step|Thunderous Smite|Vicious Mockery|Warding Wind|Word of Recall",
+    S: "Absorb Elements|Beast Sense|Catapult|Control Flames|Counterspell|Mental Prison|Mind Spike|Mislead|Shape Water|Thunderclap",
+    VS: "Ray of Enfeeblement|Phantom Steed|Vampiric Touch|Phantasmal Killer|Fabricate|Acid Splash|Alter Self|Animal Shapes|Animate Objects|Antilife Shell|Arcane Vigor|Arms of Hadar|Beacon of Hope|Bestow Curse|Blade Barrier|" +
+      "Blade Ward|Blight|Blink|Burning Hands|Call Lightning|Calm Emotions|Cause Fear|Charm Monster|Charm Person|Chill Touch|Cloudkill|" +
+      "Commune with Nature|Compulsion|Conjure Animals|Conjure Elemental|Conjure Fey|Conjure Minor Elementals|Conjure Woodland Beings|Contagion|" +
+      "Create Bonfire|Create Food and Water|Crown of Madness|Cure Wounds|Daylight|Death Ward|Detect Evil and Good|Detect Magic|Disguise Self|" +
+      "Dispel Magic|Divine Favor|Dominate Beast|Dominate Person|Druidcraft|Earth Tremor|Eldritch Blast|Elemental Bane|Elemental Weapon|Elementalism|" +
+      "Entangle|Expeditious Retreat|Eyebite|Find Traps|Fire Bolt|Fire Storm|Flame Arrows|Fog Cloud|Fount of Moonlight|Frostbite|Giant Insect|" +
+      "Grasping Vine|Greater Invisibility|Guidance|Guiding Bolt|Gust|Harm|Heal|Hellish Rebuke|Heroism|Holy Weapon|Incendiary Cloud|Inflict Wounds|" +
+      "Lesser Restoration|Lightning Arrow|Mage Hand|Magic Missile|Magic Weapon|Mass Cure Wounds|Meld into Stone|Mirage Arcane|Mirror Image|" +
+      "Modify Memory|Planar Ally|Plant Growth|Poison Spray|Prestidigitation|Produce Flame|Protection from Energy|Protection from Poison|Pulse Wave|" +
+      "Purify Food and Drink|Pyrotechnics|Ray of Frost|Ray of Sickness|Remove Curse|Resistance|Sacred Flame|Scorching Ray|Seeming|Shadow Blade|" +
+      "Shield|Shocking Grasp|Sickening Radiance|Silence|Skill Empowerment|Sorcerous Burst|Spare the Dying|Speak with Animals|Speak with Plants|" +
+      "Spiritual Weapon|Starry Wisp|Storm Sphere|Storm of Vengeance|Synaptic Static|Telekinesis|Thunderwave|Toll the Dead|Transport via Plants|" +
+      "Tree Stride|Tsunami|Zone of Truth",
+    VC: "Teleportation Circle|Darkness|Feather Fall|Light|Mass Suggestion|Suggestion|Tongues|Word of Radiance",
+    SC: "Illusory Script|Booming Blade|Catnap|Friends|Green-Flame Blade|Hypnotic Pattern|Ice Knife|Message|Minor Illusion|Rime's Binding Ice|Steel Wind Strike|" +
+      "True Strike",
+    VSC: "Find Familiar|Tenser's Floating Disk|Unseen Servant|Melf's Acid Arrow|Arcane Lock|Magic Mouth|Nystul's Magic Aura|Leomund's Tiny Hut|Summon Undead|Leomund's Secret Chest|Mordenkainen's Faithful Hound|Mordenkainen's Private Sanctum|Aganazzar's Scorcher|Aid|Alarm|Animal Friendship|Animal Messenger|Animate Dead|Antipathy/Sympathy|Arcane Eye|Augury|Awaken|Bane|Banishment|" +
+      "Barkskin|Befuddlement|Bigby's Hand|Bless|Chain Lightning|Chromatic Orb|Clairvoyance|Cloud of Daggers|Color Spray|Commune|" +
+      "Comprehend Languages|Cone of Cold|Confusion|Conjure Barrage|Conjure Volley|Continual Flame|Control Water|Control Weather|Cordon of Arrows|" +
+      "Create Undead|Create or Destroy Water|Creation|Dancing Lights|Darkvision|Detect Poison and Disease|Detect Thoughts|Disintegrate|" +
+      "Dispel Evil and Good|Divination|Dragon's Breath|Dream|Earthquake|Enhance Ability|Enlarge/Reduce|Erupting Earth|Evard's Black Tentacles|" +
+      "False Life|Fear|Feign Death|Find the Path|Fire Shield|Fireball|Fizban's Platinum Shield|Flame Blade|Flame Strike|Flaming Sphere|" +
+      "Flesh to Stone|Fly|Forbiddance|Foresight|Freedom of Movement|Gaseous Form|Gentle Repose|Globe of Invulnerability|Glyph of Warding|Goodberry|" +
+      "Gravity Sinkhole|Grease|Greater Restoration|Guards and Wards|Gust of Wind|Hallow|Hallucinatory Terrain|Haste|Heat Metal|Heroes' Feast|Hex|" +
+      "Hold Monster|Hold Person|Hunger of Hadar|Ice Storm|Identify|Infestation|Insect Plague|Invisibility|Jump|Legend Lore|Levitate|Lightning Bolt|" +
+      "Locate Animals or Plants|Locate Creature|Locate Object|Longstrider|Mage Armor|Magic Circle|Major Image|Maximilian's Earthen Grasp|Mending|" +
+      "Moonbeam|Move Earth|Nondetection|Otiluke's Resilient Sphere|Pass without Trace|Phantasmal Force|Planar Binding|Plane Shift|Polymorph|" +
+      "Protection from Evil and Good|Raise Dead|Rary's Telepathic Bond|Regenerate|Reincarnate|Reverse Gravity|Revivify|Rope Trick|Sanctuary|Scrying|" +
+      "See Invisibility|Sending|Shadow of Moil|Shapechange|Shatter|Shield of Faith|Shillelagh|Silent Image|Sleep|Sleet Storm|Slow|" +
+      "Snilloc's Snowball Swarm|Speak with Dead|Spider Climb|Spike Growth|Spirit Guardians|Stinking Cloud|Stone Shape|Stoneskin|Summon Aberration|" +
+      "Summon Beast|Summon Celestial|Summon Construct|Summon Elemental|Summon Fey|Sunbeam|Sunburst|Swift Quiver|Symbol|Tasha's Caustic Brew|" +
+      "Tasha's Hideous Laughter|Tasha's Otherworldly Guise|Thorn Whip|Tidal Wave|True Resurrection|True Seeing|Vitriolic Sphere|Wall of Fire|" +
+      "Wall of Force|Wall of Stone|Wall of Thorns|Wall of Water|Warding Bond|Water Breathing|Water Walk|Watery Sphere|Web|Wind Walk|Wind Wall|" +
+      "Witch Bolt|Yolande's Regal Presence",
+  };
+  // Materiales con precio: el foco no los reemplaza. true = el conjuro lo consume.
+  const MATERIAL_CON_COSTO = {
+    "Find Familiar": ['incienso de 10+ GP', true],
+    "Illusory Script": ['tinta de 10+ GP', true],
+    "Arcane Lock": ['polvo de oro de 25+ GP', true],
+    "Magic Mouth": ['polvo de jade de 10+ GP', true],
+    "Summon Undead": ['calavera dorada de 300+ GP'],
+    "Leomund's Secret Chest": ['cofre de materiales raros de 5.000+ GP y su réplica diminuta de 50+ GP'],
+    "Teleportation Circle": ['tintas raras de 50+ GP', true],
+    "Augury": ['varillas, huesos o cartas de adivinación de 25+ GP'],
+    "Awaken": ['ágata de 1.000+ GP', true],
+    "Bless": ['símbolo sagrado de 5+ GP'],
+    "Chromatic Orb": ['diamante de 50+ GP'],
+    "Clairvoyance": ['foco de 100+ GP (cuerno enjoyado u ojo de vidrio)'],
+    "Continual Flame": ['polvo de rubí de 50+ GP', true],
+    "Create Undead": ['ónice negro de 150+ GP por cadáver'],
+    "Divination": ['incienso de 25+ GP', true],
+    "Find the Path": ['útiles de adivinación de 100+ GP'],
+    "Forbiddance": ['polvo de rubí de 1.000+ GP'],
+    "Gentle Repose": ['2 piezas de cobre', true],
+    "Glyph of Warding": ['polvo de diamante de 200+ GP', true],
+    "Greater Restoration": ['polvo de diamante de 100+ GP', true],
+    "Guards and Wards": ['vara de plata de 10+ GP'],
+    "Hallow": ['incienso de 1.000+ GP', true],
+    "Heroes' Feast": ['cuenco con gemas de 1.000+ GP', true],
+    "Identify": ['perla de 100+ GP'],
+    "Legend Lore": ['incienso de 250+ GP, que se consume, y cuatro tiras de marfil de 50+ GP cada una'],
+    "Magic Circle": ['sal y plata en polvo de 100+ GP', true],
+    "Nondetection": ['polvo de diamante de 25+ GP', true],
+    "Planar Binding": ['joya de 1.000+ GP', true],
+    "Plane Shift": ['vara de metal bifurcada de 250+ GP, sintonizada con un plano'],
+    "Protection from Evil and Good": ['agua bendita de 25+ GP', true],
+    "Raise Dead": ['diamante de 500+ GP', true],
+    "Reincarnate": ['aceites raros de 1.000+ GP', true],
+    "Revivify": ['diamante de 300+ GP', true],
+    "Scrying": ['foco de 1.000+ GP (bola de cristal, espejo o fuente)'],
+    "Shapechange": ['diadema de jade de 1.500+ GP'],
+    "Stoneskin": ['polvo de diamante de 100+ GP', true],
+    "Symbol": ['polvo de diamante de 1.000+ GP', true],
+    "True Resurrection": ['diamantes de 25.000+ GP', true],
+    "True Seeing": ['polvo de hongos de 25+ GP', true],
+    "True Strike": ['arma con la que eres competente, de 1+ CP'],
+    "Warding Bond": ['dos anillos de platino de 50+ GP cada uno, que ambos llevan puestos'],
+    "Summon Beast": ['bellota dorada de 200+ GP con pluma, pelo y cola de pez'],
+    "Summon Fey": ['flor dorada de 300+ GP'],
+    "Summon Elemental": ['vial con oro de 400+ GP con aire, guijarro, ceniza y agua'],
+    "Summon Celestial": ['relicario de 500+ GP'],
+    "Summon Construct": ['caja fuerte de 400+ GP'],
+    "Summon Aberration": ['vial con platino de 400+ GP con un tentáculo y un ojo'],
+    "Conjure Barrage": ['arma cuerpo a cuerpo o a distancia de 1+ CP'],
+    "Conjure Volley": ['arma cuerpo a cuerpo o a distancia de 1+ CP'],
+    "Steel Wind Strike": ['arma cuerpo a cuerpo de 1+ SP'],
+    "Swift Quiver": ['carcaj de 1+ GP'],
+    "Booming Blade": ['arma cuerpo a cuerpo de 1+ SP'],
+    "Green-Flame Blade": ['arma cuerpo a cuerpo de 1+ SP'],
+    "Fizban's Platinum Shield": ['escama de dragón bañada en platino de 500+ GP'],
+    "Tasha's Otherworldly Guise": ['objeto con un símbolo de los Planos Exteriores de 500+ GP'],
+    "Shadow of Moil": ['ojo de no muerto dentro de una gema de 150+ GP'],
+  };
+  const _claveComp = n => String(n || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  const _compPorNombre = {}, _costoPorNombre = {};
+  Object.entries(COMPONENTES_CONJURO).forEach(([k, ns]) => ns.split('|').forEach(n => { _compPorNombre[_claveComp(n)] = k; }));
+  Object.entries(MATERIAL_CON_COSTO).forEach(([n, v]) => { _costoPorNombre[_claveComp(n)] = v; });
+  // Nombres cortos con que la app guarda algunos conjuros
+  const _ALIAS_COMP = { protectionfromevil: 'protectionfromevilandgood', protectionfromevilgood: 'protectionfromevilandgood' };
+
+  /** { corto: 'V·S·C*', texto: 'V, S, C (diamante de 300+ GP, se consume)', material, consume } o null si no se conoce. */
+  function componentes(spell) {
+    const n = _claveComp(spell && spell.name), k = _ALIAS_COMP[n] || n;
+    const c = _compPorNombre[k];
+    if (!c) return null;
+    const [material = '', consume = false] = _costoPorNombre[k] || [];
+    return { corto: c.split('').join('·') + (material ? '*' : ''), material, consume,
+      texto: c.split('').join(', ') + (material ? ` (${material}${consume ? ', se consume' : ''})` : '') };
+  }
+
   /* ── Conjuration Adept (Arcana Unleashed) ───────────────────────────────
      Conjuros siempre preparados según los espacios que tiene el personaje, y
      bono a la salvación de concentración con conjuros de Conjuración. */
@@ -1196,8 +1317,8 @@ const Characters = (() => {
     // ── NVL 1 DOMINIO ──
     { id:'heroism',      name:'Heroism ◆',        level:1, concentration:true,  domain:true,  mi:false, bonus:false, ritual:false,
       castTime:'Acción', range:'Toque', duration:'Concentración (1 min)', damage:null, upcast:'Una criatura adicional por nivel de slot sobre 1.',
-      desc:'Acción · toque · conc 1 min · inmune a Asustado + HP temporales = tu mod SAB (+4) al inicio de cada uno de sus turnos · ideal vs jefes', tags:['conc','dom'],
-      fullDesc:'Tocas a una criatura voluntaria. Mientras dure la concentración: es inmune a la condición asustado y gana HP temporales iguales a tu modificador de Sabiduría (+4) al inicio de cada uno de sus turnos. Al upcastear afectas a una criatura adicional por nivel de slot extra. En 2024 Heroism no está en la lista general de Clérigo (es de Bardo y Paladín), pero lo tenés siempre preparado por el Dominio de la Paz.' },
+      desc:'Acción · toque · conc 1 min · inmune a Asustado + HP temporales = tu mod SAB (+{sab}) al inicio de cada uno de sus turnos · ideal vs jefes', tags:['conc','dom'],
+      fullDesc:'Tocas a una criatura voluntaria. Mientras dure la concentración: es inmune a la condición asustado y gana HP temporales iguales a tu modificador de Sabiduría (+{sab}) al inicio de cada uno de sus turnos. Al upcastear afectas a una criatura adicional por nivel de slot extra. En 2024 Heroism no está en la lista general de Clérigo (es de Bardo y Paladín), pero lo tenés siempre preparado por el Dominio de la Paz.' },
     { id:'sanctuary',    name:'Sanctuary ◆',      level:1, concentration:false, domain:true,  mi:false, bonus:false, ritual:false,
       castTime:'Acción de bonus', range:'9 m', duration:'1 minuto', damage:null, upcast:null,
       desc:'Bonus action · 9 m · 1 min · quien ataque o lance un conjuro dañino al protegido: save WIS o cambia de blanco o pierde el ataque · SIN concentración · termina si el protegido ataca, lanza cualquier conjuro o hace daño', tags:['dom'],
@@ -1209,16 +1330,16 @@ const Characters = (() => {
       fullDesc:'Hasta 3 criaturas a 9 m añaden 1d4 a todas sus tiradas de ataque y saves mientras dure la concentración. Al upcastear puedes afectar a una criatura adicional por nivel de slot extra.' },
     { id:'heal-word',    name:'Healing Word',     level:1, concentration:false, domain:false, mi:false, bonus:true,  ritual:false,
       castTime:'Acción de bonus', range:'18 m', duration:'Instantáneo', damage:null, upcast:'+2d4 HP adicionales por nivel de slot sobre 1.',
-      desc:'Bonus action · 18 m · 2d4+4 HP · levanta aliados caídos sin gastar la acción principal · imprescindible', tags:['bonus'],
-      fullDesc:'Una criatura visible a 18 m recupera 2d4+4 HP. Acción de bonus — puedes curar y actuar en el mismo turno. En 2024 subió de 1d4 a 2d4 y escala +2d4: slot 2 = 4d4+4, slot 3 = 6d4+4.' },
+      desc:'Bonus action · 18 m · 2d4+{sab} HP · levanta aliados caídos sin gastar la acción principal · imprescindible', tags:['bonus'],
+      fullDesc:'Una criatura visible a 18 m recupera 2d4+{sab} HP. Acción de bonus — puedes curar y actuar en el mismo turno. En 2024 subió de 1d4 a 2d4 y escala +2d4: slot 2 = 4d4+{sab}, slot 3 = 6d4+{sab}.' },
     { id:'command',      name:'Command',          level:1, concentration:false, domain:false, mi:false, bonus:false, ritual:false,
       castTime:'Acción', range:'18 m', duration:'Instantáneo', damage:null, upcast:'Una criatura adicional por nivel de slot sobre 1.',
       desc:'Acción · 18 m · save WIS · 1 palabra: Acércate / Suelta / Huye / Póstrate / Alto · upcasteable a más objetivos', tags:[],
       fullDesc:'Das una orden de una sola palabra a una criatura que puedas ver dentro del alcance. Debe superar una TS de Sabiduría (tu CD) o cumplir la orden en su próximo turno. Elige una:\n• Acércate: se mueve hacia ti por la ruta más corta y directa; su turno termina si llega a 1,5 m o menos de ti.\n• Suelta: suelta lo que tenga agarrado y termina su turno.\n• Huye: emplea su turno en alejarse de ti por el medio más rápido posible.\n• Póstrate: queda derribada y termina su turno.\n• Alto: en su turno no se mueve ni usa acciones ni acciones bonus.\nNivel superior: +1 criatura por cada nivel de espacio por encima de 1.\nComponentes: V.' },
     { id:'cure-wounds',  name:'Cure Wounds',      level:1, concentration:false, domain:false, mi:false, bonus:false, ritual:false,
       castTime:'Acción', range:'Toque', duration:'Instantáneo', damage:null, upcast:'+2d8 HP adicionales por nivel de slot sobre 1.',
-      desc:'Acción · toque · 2d8+4 HP · curación directa · peor que Healing Word en combate pero más HP totales', tags:[],
-      fullDesc:'Una criatura que toques recupera PG iguales a 2d8 + tu mod. de SAB (2d8+4).\nNivel superior: +2d8 por cada nivel de espacio por encima de 1 (slot 2 = 4d8+4, slot 3 = 6d8+4).\nComponentes: V, S.\nEn 2024 ya no excluye a constructos ni muertos vivientes. Frente a Healing Word consume la acción, pero cura más por slot.' },
+      desc:'Acción · toque · 2d8+{sab} HP · curación directa · peor que Healing Word en combate pero más HP totales', tags:[],
+      fullDesc:'Una criatura que toques recupera PG iguales a 2d8 + tu mod. de SAB (2d8+{sab}).\nNivel superior: +2d8 por cada nivel de espacio por encima de 1 (slot 2 = 4d8+{sab}, slot 3 = 6d8+{sab}).\nComponentes: V, S.\nEn 2024 ya no excluye a constructos ni muertos vivientes. Frente a Healing Word consume la acción, pero cura más por slot.' },
     { id:'detect-magic', name:'Detect Magic',     level:1, concentration:true,  domain:false, mi:false, bonus:false, ritual:true,
       castTime:'Acción (o Ritual +10 min)', range:'Autocentrado (9 m)', duration:'Concentración (10 min)', damage:null, upcast:null,
       desc:'Acción (ritual) · conc 10 min · 9 m · detecta magia y su escuela · sin gastar slot como ritual', tags:['conc','ritual'],
@@ -1242,8 +1363,8 @@ const Characters = (() => {
     // ── NVL 1 MAGIC INITIATE ──
     { id:'guiding-bolt', name:'Guiding Bolt ○',   level:1, concentration:false, domain:false, mi:true,  bonus:false, ritual:false,
       castTime:'Acción', range:'36 m', duration:'1 ronda', damage:'4d6 radiante', upcast:'1d6 adicional por nivel de slot sobre 1.',
-      desc:'Acción · 36 m · ataque de conjuro (+7) · 4d6 radiante · el próximo ataque vs ese enemigo tiene ventaja · gratis 1×/día, luego slot 1', tags:['mi'],
-      fullDesc:'Ataque de conjuro a distancia (+7). Si impacta: 4d6 radiante y la siguiente tirada de ataque contra él antes del final de tu próximo turno tiene ventaja. Gratis 1×/día largo (Magic Initiate); usos extra consumen slot 1. Slot 2 = 5d6, slot 3 = 6d6.' },
+      desc:'Acción · 36 m · ataque de conjuro (+{atq}) · 4d6 radiante · el próximo ataque vs ese enemigo tiene ventaja · gratis 1×/día, luego slot 1', tags:['mi'],
+      fullDesc:'Ataque de conjuro a distancia (+{atq}). Si impacta: 4d6 radiante y la siguiente tirada de ataque contra él antes del final de tu próximo turno tiene ventaja. Gratis 1×/día largo (Magic Initiate); usos extra consumen slot 1. Slot 2 = 5d6, slot 3 = 6d6.' },
     // ── NVL 2 DOMINIO ──
     { id:'aid',          name:'Aid ◆',            level:2, concentration:false, domain:true,  mi:false, bonus:false, ritual:false,
       castTime:'Acción', range:'9 m', duration:'8 horas', damage:null, upcast:'+5 HP adicionales por nivel de slot sobre 2.',
@@ -1271,9 +1392,9 @@ const Characters = (() => {
       desc:'Acción (ritual) · 36 m · conc 10 min · esfera 6 m · ningún sonido ni conjuro verbal dentro · anula a magos/cléricos enemigos', tags:['conc','ritual'],
       fullDesc:'Mientras dure, ningún sonido puede crearse dentro de una esfera de 6 m de radio centrada en un punto que elijas dentro del alcance, ni atravesarla. Toda criatura u objeto que esté por completo dentro tiene inmunidad al daño de trueno, y las criaturas tienen el estado de ensordecido mientras estén por completo dentro. Es imposible lanzar ahí un conjuro con componente verbal.\nComponentes: V, S. Concentración, hasta 10 minutos. Ritual.' },
     { id:'spiritual-weapon',name:'Spiritual Weapon',level:2, concentration:true,  domain:false, mi:false, bonus:true, ritual:false,
-      castTime:'Acción de bonus', range:'18 m', duration:'Concentración (1 min)', damage:'1d8+4 de fuerza', upcast:'1d8 adicional por nivel de slot sobre 2.',
-      desc:'Bonus action · 18 m · conc 1 min · arma espectral bonus action cada turno · 1d8+4 fuerza · ⚠ AHORA ES CONCENTRACIÓN: no se combina con Bless ni Spirit Guardians', tags:['conc','bonus'],
-      fullDesc:'Creas un arma espectral a 18 m y atacas al lanzarla: +7 al ataque, 1d8+4 de daño de fuerza. Después, como acción de bonus cada turno puedes moverla 6 m y volver a atacar. ⚠ En 2024 pasó a requerir CONCENTRACIÓN — ya NO es compatible con Bless, Spirit Guardians ni Shield of Faith. A cambio escala mejor: +1d8 por cada nivel de slot sobre 2 (slot 3 = 2d8+4).' },
+      castTime:'Acción de bonus', range:'18 m', duration:'Concentración (1 min)', damage:'1d8+{sab} de fuerza', upcast:'1d8 adicional por nivel de slot sobre 2.',
+      desc:'Bonus action · 18 m · conc 1 min · arma espectral bonus action cada turno · 1d8+{sab} fuerza · ⚠ AHORA ES CONCENTRACIÓN: no se combina con Bless ni Spirit Guardians', tags:['conc','bonus'],
+      fullDesc:'Creas un arma espectral a 18 m y atacas al lanzarla: +{atq} al ataque, 1d8+{sab} de daño de fuerza. Después, como acción de bonus cada turno puedes moverla 6 m y volver a atacar. ⚠ En 2024 pasó a requerir CONCENTRACIÓN — ya NO es compatible con Bless, Spirit Guardians ni Shield of Faith. A cambio escala mejor: +1d8 por cada nivel de slot sobre 2 (slot 3 = 2d8+{sab}).' },
     { id:'enhance-ability',name:'Enhance Ability', level:2, concentration:true,  domain:false, mi:false, bonus:false, ritual:false,
       castTime:'Acción', range:'Toque', duration:'Concentración (1 hora)', damage:null, upcast:'Una criatura adicional por nivel de slot sobre 2.',
       desc:'Acción · toque · conc 1h · elegís FUE, DES, INT, SAB o CAR: ventaja en pruebas de esa característica', tags:['conc'],
@@ -1282,7 +1403,7 @@ const Characters = (() => {
     { id:'beacon',       name:'Beacon of Hope ◆', level:3, concentration:true,  domain:true,  mi:false, bonus:false, ritual:false,
       castTime:'Acción', range:'9 m', duration:'Concentración (1 min)', damage:null, upcast:null,
       desc:'Acción · 9 m · conc 1 min · ventaja en saves WIS y tiradas de muerte · curación siempre al máximo', tags:['conc','dom'],
-      fullDesc:'Eliges cualquier número de criaturas a 9 m o menos. Mientras dure la concentración, cada una tiene ventaja en las salvaciones de Sabiduría y en las tiradas de salvación contra muerte, y recupera el máximo de HP posible de cualquier curación (cada dado cuenta como su valor máximo). Ej.: Healing Word = 8 + 4 = 12; Mass Healing Word = 12 a cada uno; Balm of Peace = 12 + 4 = 16 por criatura.' },
+      fullDesc:'Eliges cualquier número de criaturas a 9 m o menos. Mientras dure la concentración, cada una tiene ventaja en las salvaciones de Sabiduría y en las tiradas de salvación contra muerte, y recupera el máximo de HP posible de cualquier curación (cada dado cuenta como su valor máximo). Ej.: Healing Word = 8 + {sab} = {8+sab}; Mass Healing Word = {8+sab} a cada uno; Balm of Peace = 12 + {sab} = {12+sab} por criatura.' },
     { id:'sending',      name:'Sending ◆',        level:3, concentration:false, domain:true,  mi:false, bonus:false, ritual:false,
       castTime:'Acción', range:'Ilimitado', duration:'Instantáneo', damage:null, upcast:null,
       desc:'Acción · ilimitado (otro plano: 5% de fallo) · mensaje de 25 palabras a una criatura que conozcas o te hayan descrito · puede responder · esencial para coordinación', tags:['dom'],
@@ -1294,8 +1415,8 @@ const Characters = (() => {
       fullDesc:'Espíritus protectores te rodean en una emanación de 4,5 m mientras dure. Al lanzarlo puedes designar criaturas que no se vean afectadas. Cualquier otra criatura tiene la velocidad reducida a la mitad dentro de la emanación. Cuando la emanación entra en el espacio de una criatura, o una criatura entra en la emanación o termina su turno en ella, hace una salvación de Sabiduría contra tu CD de conjuros: fallo = 3d8 radiante (necrótico si eres malvado), éxito = la mitad. Cada criatura hace esta salvación solo una vez por turno. El tipo de daño lo fija tu alineamiento, no se elige: si eres bueno o neutral los espíritus parecen angelicales o feéricos (a tu elección); si eres malvado, infernales. Slot 4 = 4d8, slot 5 = 5d8. Requiere concentración: no se combina con Spiritual Weapon, Bless ni Shield of Faith.' },
     { id:'mass-heal-w',  name:'Mass Healing Word',level:3, concentration:false, domain:false, mi:false, bonus:true,  ritual:false,
       castTime:'Acción de bonus', range:'18 m', duration:'Instantáneo', damage:null, upcast:'+1d4 HP adicionales por nivel de slot sobre 3.',
-      desc:'Bonus action · 18 m · hasta 6 criaturas · 2d4+4 HP cada una · levanta a todo el grupo · SIN concentración · solo para emergencias masivas', tags:['bonus'],
-      fullDesc:'Hasta 6 criaturas a 18 m recuperan 2d4+4 HP cada una. Acción de bonus, sin concentración — ideal cuando varios aliados caen en el mismo turno. Ojo: escala peor que Healing Word, solo +1d4 por nivel de slot (slot 4 = 3d4+4, slot 5 = 4d4+4).' },
+      desc:'Bonus action · 18 m · hasta 6 criaturas · 2d4+{sab} HP cada una · levanta a todo el grupo · SIN concentración · solo para emergencias masivas', tags:['bonus'],
+      fullDesc:'Hasta 6 criaturas a 18 m recuperan 2d4+{sab} HP cada una. Acción de bonus, sin concentración — ideal cuando varios aliados caen en el mismo turno. Ojo: escala peor que Healing Word, solo +1d4 por nivel de slot (slot 4 = 3d4+{sab}, slot 5 = 4d4+{sab}).' },
     { id:'revivify',     name:'Revivify',         level:3, concentration:false, domain:false, mi:false, bonus:false, ritual:false,
       castTime:'Acción', range:'Toque', duration:'Instantáneo', damage:null, upcast:null,
       desc:'Acción · toque · 300gp de diamante · resucita criatura muerta en el último minuto con 1 HP · SIEMPRE tener diamante · prioridad máxima', tags:[],
@@ -1335,7 +1456,7 @@ const Characters = (() => {
     // Cualquier turno
     { section:'Cualquier turno', trigger:'Si aliado cae a 0 HP', action:'<em>Healing Word</em> como <strong>bonus action</strong> — no gastes la acción', tag:'si' },
     { section:'Cualquier turno', trigger:'Si focalizan al Warlock/Mago', action:'<strong>Sanctuary</strong> — sin concentración, busca otro objetivo', tag:'si' },
-    { section:'Cualquier turno', trigger:'Si varios aliados bajos en posiciones distintas', action:'<strong>Balm of Peace</strong> — muévete entre ellos, 2d6+4 a cada uno a 1,5 m, sin oportunidad de ataque', tag:'si' },
+    { section:'Cualquier turno', trigger:'Si varios aliados bajos en posiciones distintas', action:'<strong>Balm of Peace</strong> — muévete entre ellos, 2d6+SAB a cada uno a 1,5 m, sin oportunidad de ataque', tag:'si' },
     { section:'Cualquier turno', trigger:'Si enemigo sale de tu rango', action:'<em>War Caster:</em> <strong>Toll the Dead</strong> de oportunidad', tag:'si' },
     { section:'Cualquier turno', trigger:'Si alguien muere', action:'<strong>Revivify</strong> inmediato, no esperes', tag:'si' },
     // Turno libre
@@ -1352,7 +1473,30 @@ const Characters = (() => {
 
   /* ── OBJETO LURSEY COMPLETO ── */
 
-  function buildLursey() {
+  /* Los textos de Lursey traen sus números entre llaves ({sab}, {atq},
+     {chispa} = dados de Divine Spark) y se resuelven con sus stats actuales:
+     escritos a mano se quedaban en el valor de antes de subir de nivel. */
+  const _CAMPOS_TEXTO = ['desc', 'fullDesc', 'damage', 'upcast', 'note'];
+  function _numerosLursey(char, plantilla = char) {
+    const sab = calcMod(char.stats.sab), nv = char.nivel || 1;
+    const valor = { sab, atq: calcAtaqueBonus(char), chispa: nv >= 18 ? 4 : nv >= 13 ? 3 : nv >= 7 ? 2 : 1 };
+    const res = t => t.replace(/\{(?:(\d+)\+)?(sab|atq|chispa)\}/g, (_, n, k) => (Number(n) || 0) + valor[k]);
+    ['spells', 'features', 'resources'].forEach(lista => {
+      const porId = new Map((char[lista] || []).map(x => [x.id, x]));
+      (plantilla[lista] || []).forEach(t => {
+        const x = porId.get(t.id);
+        if (x) _CAMPOS_TEXTO.forEach(k => { if (typeof t[k] === 'string' && /\{[^}]*(sab|atq|chispa)\}/.test(t[k])) x[k] = res(t[k]); });
+      });
+    });
+    return char;
+  }
+  /** Rehace los textos con números de Lursey tras cambiar sus stats o su nivel. */
+  function actualizarNumerosLursey(char) {
+    return char && char.id === 'lursey-brumaclara' ? _numerosLursey(char, _plantillaLursey()) : char;
+  }
+
+  const buildLursey = () => _numerosLursey(_plantillaLursey());
+  function _plantillaLursey() {
     const slotsFull6 = FULL_CASTER_SLOTS[6]; // [4,3,3,0,...]
     const spellSlots = {};
     for (let i = 1; i <= 9; i++) {
@@ -1413,7 +1557,7 @@ const Characters = (() => {
           current: 3, max: 3,
           recharge: 'short1',
           action: 'Acción',
-          desc: 'Elegí una: Divine Spark (1d8+4 curación, o daño radiante/necrótico con save de CON), Turn Undead (Asustados e Incapacitados 1 min + Sear Undead) o Balm of Peace (te movés sin provocar OA y curás 2d6+4 a quien pases al lado).',
+          desc: 'Elegí una: Divine Spark ({chispa}d8+{sab} curación, o daño radiante/necrótico con save de CON), Turn Undead (Asustados e Incapacitados 1 min + Sear Undead) o Balm of Peace (te movés sin provocar OA y curás 2d6+{sab} a quien pases al lado).',
           note: 'Balm of Peace · Divine Spark · Turn Undead'
         },
         {
@@ -1450,7 +1594,7 @@ const Characters = (() => {
       conditions: [],
       inspiration: false,
 
-      spells: LURSEY_SPELLS,
+      spells: LURSEY_SPELLS.map(s => ({ ...s })),
       preparedToday: [
         'bless', 'heal-word', 'command', 'lesser-rest',
         'spirit-guard', 'mass-heal-w', 'revivify'
@@ -1506,8 +1650,8 @@ const Characters = (() => {
           recharge: 'short1',
           action: 'Acción',
           range: '1,5 m al moverte',
-          desc: 'Acción + 1 Channel Divinity: te movés hasta tu velocidad sin provocar ataques de oportunidad y curás 2d6 + SAB (mín. 1) a cada otra criatura a la que pases a 1,5 m (1 vez cada una).',
-          fullDesc: 'Acción + 1 uso de Channel Divinity. Te movés hasta tu velocidad sin provocar ataques de oportunidad. Cuando durante ese movimiento te movés a 1,5 m o menos de cualquier OTRA criatura, podés hacer que recupere 2d6 + tu mod. de Sabiduría PG (mínimo 1). Cada criatura solo puede recibir esta curación una vez por uso. No te cura a vos.'
+          desc: 'Acción + 1 Channel Divinity: te movés hasta tu velocidad sin provocar ataques de oportunidad y curás 2d6+{sab} a cada otra criatura a la que pases a 1,5 m (1 vez cada una).',
+          fullDesc: 'Acción + 1 uso de Channel Divinity. Te movés hasta tu velocidad sin provocar ataques de oportunidad. Cuando durante ese movimiento te movés a 1,5 m o menos de cualquier OTRA criatura, podés hacer que recupere 2d6 + tu mod. de Sabiduría (+{sab}) PG. Cada criatura solo puede recibir esta curación una vez por uso. No te cura a vos.'
         },
         {
           id: 'cd-spark',
@@ -1517,8 +1661,8 @@ const Characters = (() => {
           recharge: 'short1',
           action: 'Acción',
           range: '9 m',
-          desc: 'Acción Mágica + 1 Channel Divinity · 9 m, criatura que veas · 1d8+SAB: curás eso o salvación de CON (falla: total necrótico/radiante; éxito: mitad).',
-          fullDesc: 'Acción Mágica + 1 uso de Channel Divinity. Apuntás tu Símbolo Sagrado a otra criatura que puedas ver a 9 m o menos y tirás 1d8 + tu mod. de Sabiduría. Elegís:\n\n• CURAR: la criatura recupera PG iguales al total.\n• DAÑAR: la criatura hace una salvación de Constitución contra tu CD de conjuros de Clérigo. Si falla, recibe el total como daño Necrótico o Radiante (a tu elección); si tiene éxito, la mitad (redondeando hacia abajo).\n\nDados: 1d8 (nv 2), 2d8 (nv 7), 3d8 (nv 13), 4d8 (nv 18).'
+          desc: 'Acción Mágica + 1 Channel Divinity · 9 m, criatura que veas · {chispa}d8+{sab}: curás eso o salvación de CON (falla: total necrótico/radiante; éxito: mitad).',
+          fullDesc: 'Acción Mágica + 1 uso de Channel Divinity. Apuntás tu Símbolo Sagrado a otra criatura que puedas ver a 9 m o menos y tirás {chispa}d8 + tu mod. de Sabiduría (+{sab}). Elegís:\n\n• CURAR: la criatura recupera PG iguales al total.\n• DAÑAR: la criatura hace una salvación de Constitución contra tu CD de conjuros de Clérigo. Si falla, recibe el total como daño Necrótico o Radiante (a tu elección); si tiene éxito, la mitad (redondeando hacia abajo).\n\nDados: 1d8 (nv 2), 2d8 (nv 7), 3d8 (nv 13), 4d8 (nv 18).'
         },
         {
           id: 'cd-undead',
@@ -1528,8 +1672,8 @@ const Characters = (() => {
           recharge: 'short1',
           action: 'Acción',
           range: '9 m (área)',
-          desc: 'Acción Mágica + 1 Channel Divinity · No-muertos elegidos a 9 m: salvación de SAB o Asustados e Incapacitados 1 min (terminan si reciben daño). Sear Undead: +SAB d8 radiante a los que fallen.',
-          fullDesc: 'Acción Mágica + 1 uso de Channel Divinity. Presentás tu Símbolo Sagrado: cada No-muerto que elijas a 9 m o menos hace una salvación de Sabiduría contra tu CD de conjuros de Clérigo. Si falla, queda Asustado e Incapacitado durante 1 minuto y, durante ese tiempo, en sus turnos intenta alejarse de vos lo más posible.\n\nEl efecto termina antes sobre esa criatura si recibe cualquier daño, si vos quedás Incapacitado o si morís.\n\nSear Undead (nv 5): además podés tirar tantos d8 como tu mod. de Sabiduría (mínimo 1d8); cada No-muerto que falle esta salvación recibe ese total como daño Radiante. Este daño NO termina el efecto de Turn Undead.'
+          desc: 'Acción Mágica + 1 Channel Divinity · No-muertos elegidos a 9 m: salvación de SAB o Asustados e Incapacitados 1 min (terminan si reciben daño). Sear Undead: +{sab}d8 radiante a los que fallen.',
+          fullDesc: 'Acción Mágica + 1 uso de Channel Divinity. Presentás tu Símbolo Sagrado: cada No-muerto que elijas a 9 m o menos hace una salvación de Sabiduría contra tu CD de conjuros de Clérigo. Si falla, queda Asustado e Incapacitado durante 1 minuto y, durante ese tiempo, en sus turnos intenta alejarse de vos lo más posible.\n\nEl efecto termina antes sobre esa criatura si recibe cualquier daño, si vos quedás Incapacitado o si morís.\n\nSear Undead (nv 5): además podés tirar {sab}d8 (tantos como tu mod. de Sabiduría); cada No-muerto que falle esta salvación recibe ese total como daño Radiante. Este daño NO termina el efecto de Turn Undead.'
         },
         {
           id: 'protective-bond',
@@ -5998,6 +6142,7 @@ const Characters = (() => {
     }
 
     syncConjurationAdept(char); // al subir puede abrirse un nivel de espacio nuevo
+    actualizarNumerosLursey(char);
     return char;
   }
 
@@ -6991,6 +7136,7 @@ const Characters = (() => {
     }
 
     if (choiceId.startsWith('asi-')) syncConjurationAdept(char);
+    actualizarNumerosLursey(char);
 
     // Una mejora de CON (ASI o feat) se aplica hacia atrás en todos los niveles.
     // Al subir de nivel el HP del nivel nuevo ya se sumó con la CON vieja,
@@ -7576,7 +7722,7 @@ const Characters = (() => {
     LURSEY_IFTTT,
     PRIMAL_COMPANION_BEASTS, REGLA_CAMBIO_BESTIA,
     ARMOR_CATALOG,
-    GENERAL_FEATS, fichaFeat, syncConjurationAdept, salvacionConcentracion,
+    GENERAL_FEATS, fichaFeat, syncConjurationAdept, salvacionConcentracion, componentes, actualizarNumerosLursey,
     METAMAGIC_OPTIONS,
     WARLOCK_SLOTS,
     WARLOCK_SLOT_LEVEL,

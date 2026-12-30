@@ -744,6 +744,10 @@ const App = (() => {
         }
       });
 
+      // Al final, con sus stats ya completas. El texto guardado del plan de turno
+      // traía el +4 de cuando tenía 19 de SAB.
+      Characters.actualizarNumerosLursey(_char);
+      (_char.ifttt || []).forEach(t => { if (t.action) t.action = t.action.replace('2d6+4 a cada uno', '2d6+SAB a cada uno'); });
       Storage.saveCharRaw(_char);
 
     } else {
@@ -3182,6 +3186,10 @@ const App = (() => {
     return { AA: 'act-aa', R: 'act-r', A: 'act-a' }[c] || '';
   }
 
+  function _tituloComp(comp) {
+    return 'V verbal · S somático · C componente material' + (comp.material ? `: ${comp.material}${comp.consume ? ', se consume' : ''}` : '');
+  }
+
   function _buildTagsHTML(sp) {
     let tags = '';
     const ct = _tiempoLanzamiento(sp.castTime);
@@ -3203,6 +3211,8 @@ const App = (() => {
         tags += `<span class="tag tag-quick" style="color:var(--gold-light)"${pot ? ` title="Incluye +${pot} de Potent Spellcasting"` : ''}>${_tagDoble(_sumarADados(conTipo, pot), _sumarADados(soloDados, pot))}</span>`;
       }
     }
+    const comp = Characters.componentes(sp);
+    if (comp) tags += `<span class="tag tag-quick tag-comp" title="${_tituloComp(comp)}">${comp.corto}</span>`;
     if (sp.concentration) tags += `<span class="tag tag-c">${_tagDoble('Conc', 'C')}</span>`;
     // "Bonus" aparte solo si el tiempo de lanzamiento no lo dice ya.
     if (sp.bonus && !(ct && ct.bonus)) {
@@ -6747,7 +6757,7 @@ const App = (() => {
       if (sp) {
         const nivel = sp.level === 0 ? 'Truco' : `Nivel ${sp.level}`;
         txt = _r20Descripcion(`${sp.name.replace(/\s*[◆†○]/g, '')} (${nivel})`, [
-          [sp.castTime, fmtDistGrid(sp.range), sp.duration].filter(Boolean).join(' · '),
+          [sp.castTime, fmtDistGrid(sp.range), sp.duration, (Characters.componentes(sp) || {}).texto].filter(Boolean).join(' · '),
           fmtDesc(sp.fullDesc || sp.desc || ''),
           sp.upcast ? `A mayor nivel: ${sp.upcast}` : '',
         ]);
@@ -8882,6 +8892,7 @@ const App = (() => {
       const n = Math.max(1, Math.min(30, parseInt(el.value) || 10));
       if (_char.stats[s] !== n) { _char.stats[s] = n; changed = true; }
     });
+    Characters.actualizarNumerosLursey(_char);
 
     const nivel     = Math.max(1, Math.min(20, parseInt(document.getElementById('es-nivel').value) || _char.nivel));
     const hpMax     = Math.max(1, parseInt(document.getElementById('es-hp-max').value) || _char.hp.max);
@@ -9470,7 +9481,7 @@ const App = (() => {
                   <span style="font-size:10px;color:var(--gold);background:rgba(201,168,76,0.12);padding:1px 6px;border-radius:10px;">${s.level === 0 ? 'Cantrip' : `Nv ${s.level}`}</span>
                   ${s.concentration ? `<span style="font-size:10px;color:var(--text-dim);">Conc.</span>` : ''}
                 </div>
-                <span class="choice-opt-desc" style="font-size:11px;">${s.castTime} · ${fmtDist(s.range)} · ${s.duration}</span>
+                <span class="choice-opt-desc" style="font-size:11px;">${[s.castTime, fmtDist(s.range), s.duration, (Characters.componentes(s) || {}).texto].filter(Boolean).join(' · ')}</span>
                 <span class="choice-opt-desc" style="font-size:11px;margin-top:2px;">${s.desc}</span>
               </div>
             </label>`).join('')}
@@ -12057,6 +12068,12 @@ ${notesText}`;
     document.getElementById('sdmCastTime').textContent = sp.castTime || '—';
     document.getElementById('sdmDuration').textContent = sp.duration || '—';
     document.getElementById('sdmRange').textContent = fmtDistGrid(sp.range) || '—';
+    const comp = Characters.componentes(sp), compEl = document.getElementById('sdmComp');
+    if (compEl) {
+      compEl.textContent = comp ? `Componentes: ${comp.texto}` : '';
+      compEl.title = comp ? _tituloComp(comp) : '';
+      compEl.style.display = comp ? '' : 'none';
+    }
 
     // Bloque destacado: lo primero que el ojo encuentra. Sustituye al viejo
     // tile "Daño" de la fila de metadata (que quedaba perdido entre casteo y
@@ -12981,6 +12998,7 @@ ${notesText}`;
     ataquesDelTurno: () => _char ? _ataquesDelTurno(_char) : 1,
     // Bloques que la vista Mesa reutiliza tal cual (ficha de la bestia, maestrías)
     mesaHTML: { companion: () => _char ? _renderCompanionHTML(_char) : '', maestrias: () => _char ? _renderMasteriesHTML(_char) : '' },
+        bonoPotente: _bonoPotente, esTipoDaño: t => _TIPO_DAÑO.test(t || ''),
         castOptions(id) { const sp = _char && (_char.spells || []).find(s => s.id === id); return sp ? _castOptions(sp) : null; },
     openActionRefModal, closeActionRefModal, attackWithWeapon,
     confirmPendingCast, cancelPendingCast,

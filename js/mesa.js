@@ -967,7 +967,9 @@ const Mesa = (() => {
     const m = textos.match(/(\d+d\d+)(?:\s*\+\s*(SAB|INT|CAR|mod\b|\d+)(?:\s*mod\b)?)?/i);
     if (!m) return null;
     let [, dados, extra] = m;
-    if (sp.level === 0) {
+    // Solo escala (y suma Potent Spellcasting) lo que es daño: Guidance es 1d4 siempre
+    const esDaño = App.esTipoDaño(textos);
+    if (sp.level === 0 && esDaño) {
       const nv = c.nivel || 1;
       const tramos = [...(sp.desc || '').matchAll(/(\d+d\d+)\s*nv\s*(\d+)/gi)].filter(t => nv >= +t[2]);
       if (tramos.length) dados = tramos[tramos.length - 1][1];
@@ -982,6 +984,9 @@ const Mesa = (() => {
       const val = stat ? Characters.calcMod((c.stats || {})[stat] || 10) : +extra;
       fijo = val ? (val > 0 ? `+${val}` : `${val}`) : '';
     }
+    // Potent Spellcasting: el mod. de SAB al daño de los trucos de Clérigo
+    const pot = esDaño ? App.bonoPotente(sp) : 0;
+    if (pot) fijo = `+${(parseInt(fijo) || 0) + pot}`;
     const sube = [sp.upcast, (sp.desc || '').match(/Escala\s*\+\s*[^.·]*/i)?.[0]].filter(Boolean).join(' ');
     const esc_ = sube.match(/\+\s*(\d+d\d+)/);
     const escala = sp.level === 0 ? '' : esc_ ? `+${esc_[1]}/nv` : /criatura|objetivo/i.test(sube) ? '+1 objetivo/nv' : '';
@@ -994,10 +999,11 @@ const Mesa = (() => {
   function _filaConjuro(c, sp, { conPrep = false, via, ritual = false } = {}) {
     const act = Characters.getActivation(sp);
     const v = via ? `,'${via}'` : '';
+    const comp = Characters.componentes(sp);
     const corta = { action: 'ACC.', bonusAction: 'ADIC.', reaction: 'REAC.' }[via === 'reaction' ? 'reaction' : act] || '';
     const nivel = sp.level === 0 ? 'TRUCO' : `NV ${sp.level}`;
     const opEsp = sp.level > 0 ? (App.castOptions(sp.id) || { free: false, slots: [] }) : null;
-    const tags = [sp.level === 0 ? `<span class="mesa-tg">${nivel}</span>` : '', sp.concentration ? '<span class="mesa-tg">CONC</span>' : '',
+    const tags = [sp.level === 0 ? `<span class="mesa-tg">${nivel}</span>` : '', comp ? `<span class="mesa-tg comp" title="V verbal · S somático · C componente material${comp.material ? ': ' + esc(comp.material) : ''}">${comp.corto}</span>` : '', sp.concentration ? '<span class="mesa-tg">CONC</span>' : '',
       sp.domain ? `<span class="mesa-tg d">◆ ${/Cl[ée]rigo/.test(c.clase || '') && !sp.porFeat ? 'DOMINIO' : 'SIEMPRE'}</span>` : '',
       sp.mi && !(sp.level > 0 && opEsp && opEsp.free) ? '<span class="mesa-tg d">GRATIS</span>' : '', sp.ritual ? '<span class="mesa-tg">RITUAL</span>' : '', corta ? `<span class="mesa-tg a">${corta}</span>` : ''].join('');
     const id = (via === 'reaction' ? 'sp-wc-' : via === 'other' ? 'sp-fc-' : 'sp-') + sp.id, ab = st.abierto === id;
@@ -1026,7 +1032,7 @@ const Mesa = (() => {
       btns.push(`<button class="mesa-btn" onclick="App.castSpell('${sp.id}')">Ficha completa</button>`);
       const gasta = via === 'other' ? '' : ETQ[via || act];
       det = `<div class="mesa-det" onclick="event.stopPropagation()">
-        <div class="mesa-meta">${[sp.castTime, sp.range && App.fmtDist(sp.range), sp.duration].filter(Boolean).map(esc).join(' · ')}</div>
+        <div class="mesa-meta">${[sp.castTime, sp.range && App.fmtDist(sp.range), sp.duration, comp && comp.texto].filter(Boolean).map(esc).join(' · ')}</div>
         <p>${esc(sp.desc || '')}</p>
         ${gasta || sp.concentration ? `<p class="mesa-aviso">Al lanzarlo ${[gasta ? 'se marca ' + gasta : '', sp.concentration ? 'pasa a ser tu concentración' : ''].filter(Boolean).join(' y ')}.</p>` : ''}
         <div class="mesa-acc">${btns.join('')}</div></div>`;

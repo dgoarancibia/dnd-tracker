@@ -4746,6 +4746,8 @@ input[type=number] { -moz-appearance: textfield; }
   margin-bottom: 16px;
 }
 
+.sdm-comp { font: 600 13px 'Jost', sans-serif; color: var(--text); text-align: center; margin: 8px 0 0; }
+.tag-comp { white-space: nowrap; letter-spacing: .04em; }
 .sdm-meta-item {
   background: var(--bg2);
   border: 1px solid var(--border);
