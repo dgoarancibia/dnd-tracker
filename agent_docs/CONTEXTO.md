@@ -177,7 +177,7 @@ En el iPad, con la conexión lenta, Torvald y Aztram se fueron a la papelera com
   - `char.nivel` es el nivel de la clase PRINCIPAL; el total sale de `Characters.nivelTotal(c)` (competencia, dados de golpe, CON retroactiva). No usar `calcProfBonus(c.nivel)`.
   - Las elecciones de una clase secundaria llevan `@Clase` en el id (`asi-4@Brujo`, `subclase-1@Brujo`); su subclase vive solo en `classes[]`. Los ids `subclase-1` y `metamagic-3` no cambiaron aunque ahora se piden en nv3 y nv2.
   - `catalogoDe(c)` une las listas de conjuros de sus clases, cada una hasta el nivel que alcanzaría sola. Los espacios de pacto se suman al nivel de espacio que toca y el descanso corto devuelve solo esa cantidad.
-  - Hechicero, Brujo y Bardo recién creados parten sin conjuros y los eligen al abrir la ficha (`eleccionesPorHacer`).
+  - Hechicero, Brujo y Bardo recién creados parten sin conjuros y los eligen al abrir la ficha (`eleccionesPorHacer`). El asistente marca así a TODO personaje nuevo: sin eso, uno creado sobre nivel 1 quedaba con subclase y mejoras `__imported__` y nunca se le preguntaban. Prueba: `crear_nivel8.js`.
   - Las 4 subclases del PHB 2024 de cada una tienen `prefijo`: el sync reemplaza sus rasgos y conjuros guardados. "Draconic Bloodline" conserva su nombre para no romper fichas. Sus PG se suman al elegirla y al subir; a fichas que ya la tenían no se les tocan los PG.
   - Requisitos: 13+ en la característica principal de todas las clases (`REQ_MULTICLASE`), se exige al crear o al agregar una clase; lo ya combinado no se bloquea.
   - "Subir de Nivel" pregunta qué clase sube solo en multiclase (`#luClase`); la secundaria pasa por `Characters.subirSecundaria`. Tope: nivel total 20. La XP se compara con el nivel total.
