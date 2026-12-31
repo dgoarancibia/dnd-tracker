@@ -9,7 +9,7 @@
 
 // ── SW Update — versión robusta para iOS PWA ─────────────────────────────────
 // _SW_EXPECTED debe coincidir con el número en CACHE de sw.js y en GET_VERSION
-const _SW_EXPECTED = 560;
+const _SW_EXPECTED = 561;
 
 (function() {
   if (!('serviceWorker' in navigator)) return;
@@ -108,9 +108,10 @@ const _SW_EXPECTED = 560;
 <link rel="stylesheet" href="css/pergamino.css?v=3">
 <link rel="stylesheet" href="css/onix.css?v=4">
 <link rel="stylesheet" href="css/mesa.css?v=34">
+<link rel="stylesheet" href="css/memorial.css?v=1">
 <script src="js/tema.js?v=3"></script>
 <script src="js/iconos.js?v=2"></script>
-<script src="js/mesa.js?v=52"></script>
+<script src="js/mesa.js?v=53"></script>
 </head>
 <body>
 
@@ -249,6 +250,9 @@ const _SW_EXPECTED = 560;
           </button>
           <button class="hm-btn" onclick="App.openDicePouchModal();App.closeHeaderMenu()" title="Qué dados físicos llevar a la sesión">
             🎲 Tu pouch de dados
+          </button>
+          <button class="hm-btn" onclick="Memorial.despedir(App.getActiveChar().id);App.closeHeaderMenu()" title="Si el personaje murió: lo pasa a En memoria sin borrar nada">
+            † En memoria
           </button>
         </div>
       </details>
@@ -1322,13 +1326,14 @@ const _SW_EXPECTED = 560;
 
 <script src="https://unpkg.com/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
 <script src="js/storage.js?v=60"></script>
-<script src="js/characters.js?v=170"></script>
+<script src="js/characters.js?v=171"></script>
+<script src="js/memorial.js?v=1"></script>
 <script src="js/export_resumen.js?v=3"></script>
 <script src="js/roll20_es.js?v=2"></script>
 <script src="js/vendor/tiptap.min.js?v=2"></script>
 <script src="js/hojas.js?v=4"></script>
 <script src="js/bastion.js?v=2"></script>
-<script src="js/app.js?v=328"></script>
+<script src="js/app.js?v=329"></script>
 <script src="js/biblioteca.js?v=5"></script>
 <script src="js/maps.js?v=7"></script>
 <script>

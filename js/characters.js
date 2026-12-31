@@ -133,6 +133,19 @@ const Characters = (() => {
     if (!char || char.clase !== 'Pícaro') return false;
     return char.subclase === 'Arcane Trickster' || (char.classes || []).some(x => x && x.subclass === 'Arcane Trickster');
   }
+  /** Trucos de Mago que un Arcane Trickster aún no ha elegido (2 en nv3, 3 en nv10; Mage Hand va aparte). */
+  function trucosPendientesAT(char) {
+    if (!esArcaneTrickster(char)) return [];
+    const max = AT_TRUCOS[Math.min(char.nivel || 1, 20) - 1];
+    const tiene = (char.spells || []).filter(s => s.level === 0 && !s.cantrip_subclass && !s.cantrip_racial && !s.mi).length;
+    const l = [];
+    for (let n = tiene + 1; n <= max; n++) {
+      const id = `cantripPick-at-${n}`;
+      if (!(char.choices || {})[id]) l.push({ id, level: n > 2 ? 10 : 3, type: 'cantripPick', clase: 'Pícaro',
+        label: `Truco de Mago (${n}/${max})`, prompt: `Arcane Trickster: elige un truco de la lista de Mago (${n}/${max}). Mage Hand ya lo tienes y no cuenta.` });
+    }
+    return l;
+  }
   function _filaTercio(nivel, monoclase) {
     const n = nivel < 3 ? 0 : monoclase ? Math.ceil(nivel / 3) : Math.floor(nivel / 3);
     return FULL_CASTER_SLOTS[n] || Array(9).fill(0);
@@ -5946,7 +5959,8 @@ const Characters = (() => {
     });
     // Para la lista inicial de hechizos: incluir todos los de nivel 1+,
     // pero para cantrips solo hasta el máximo de la tabla (los primeros N del catálogo)
-    const allCatalogSpells = (CLASE_SPELLS[claseNombre] || []);
+    // El Pícaro no lanza hasta ser Arcane Trickster (nv3): parte sin conjuros.
+    const allCatalogSpells = claseNombre === 'Pícaro' ? [] : (CLASE_SPELLS[claseNombre] || []);
     const maxCantrips = (() => {
       const c = CLASES_CONFIG[claseNombre];
       if (c && c.cantripsKnown) return c.cantripsKnown[Math.min(nivel - 1, 19)];
@@ -6983,6 +6997,8 @@ const Characters = (() => {
     const dw = getDruidicWarriorChoice(char);
     if (dw && !existing[dw.id]) staticChoices.push(dw);
 
+    trucosPendientesAT(char).forEach(x => staticChoices.push(x));
+
     // Para known casters (Hechicero, Bardo, Brujo): generar elecciones de hechizo por nivel
     const cfg = CLASES_CONFIG[char.clase];
     if (!cfg || !cfg.knownCaster) return staticChoices;
@@ -7757,7 +7773,7 @@ const Characters = (() => {
     getMaxSpellLevel: _maxSpellLevelAt,
     createNew,
     buildDefaultChar,
-    getPendingChoices,
+    getPendingChoices, trucosPendientesAT,
     applyChoice,
     applyRaza,
     applyTrasfondo,

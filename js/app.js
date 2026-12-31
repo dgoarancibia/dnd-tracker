@@ -234,6 +234,15 @@ const App = (() => {
     // 1d. Arcane Trickster: lanza con INT y tiene espacios de tercio de lanzador.
     //     Slippery Mind (Pícaro nv15): competencia en salvaciones de SAB y CAR.
     if (c.clase === 'Pícaro') {
+      // Los Pícaros creados antes de 2026-12-31 traían la lista de Mago entera
+      // sin ser lanzadores. Se conserva lo propio (Magic Initiate, raza, feats).
+      if ((c.classes || []).length <= 1 && Array.isArray(c.spells)) {
+        const deMago = new Set((Characters.CLASE_SPELLS['Mago'] || []).map(s => s.id));
+        const suelto = s => deMago.has(s.id) && !s.mi && !s.domain && !s.dw && !s.porFeat && !s.cantrip_subclass && !s.cantrip_racial;
+        const at = Characters.esArcaneTrickster(c), trucos = c.spells.filter(s => s.level === 0 && suelto(s)).length;
+        const limpio = c.spells.filter(s => !suelto(s) || (at && (s.level > 0 || trucos <= Characters.getCantripsKnown(c))));
+        if (limpio.length !== c.spells.length) { c.spells = limpio; changed = true; }
+      }
       if (Characters.esArcaneTrickster(c)) {
         if (c.spellcastingStat !== 'int') { c.spellcastingStat = 'int'; changed = true; }
         const tabla = Characters.calcMulticlassSlots(c.classes && c.classes.length ? c.classes
@@ -761,6 +770,7 @@ const App = (() => {
     Tema.montar(document.getElementById('temaSelectorApp'));
     _applyDistUnit(localStorage.getItem('dnd_dist_unit') || 'm');
     document.documentElement.setAttribute('data-layout', _layoutEfectivo());
+    Memorial.marca();
     const layoutLabel = document.getElementById('layoutModeLabel');
     if (layoutLabel) layoutLabel.textContent = (localStorage.getItem('dnd_layout') === 'classic') ? 'Clásica' : 'Barra lateral';
     _renderHeader();
@@ -2168,6 +2178,7 @@ const App = (() => {
       <div class="rc-header">
         <span class="rc-name">☠ Tiradas de Muerte</span>
         ${status}
+        ${failures >= 3 ? `<button class="btn-sm" onclick="Memorial.despedir('${c.id}')">Pasar a En memoria</button>` : ''}
         <button class="btn-sm" onclick="App.resetDeathSaves()">Resetear</button>
       </div>
       <div class="ds-row">
@@ -9645,7 +9656,10 @@ const App = (() => {
     if (value !== null) {
       Characters.applyChoice(_char, choice.id, value);
       // Una subclase puede traer magia (Arcane Trickster): su lista entra ya, sin recargar
-      if (choice.appliesSubclass && _char.id !== 'lursey-brumaclara') { _syncCharData(_char); _syncSpellCatalog(_char); }
+      if (choice.appliesSubclass && _char.id !== 'lursey-brumaclara') {
+        _syncCharData(_char); _syncSpellCatalog(_char);
+        _choiceQueue.unshift(...Characters.trucosPendientesAT(_char).filter(x => !_choiceQueue.some(q => q.id === x.id)));
+      }
       if (_char._ultimoAjusteHP) {
         const d = _char._ultimoAjusteHP;
         delete _char._ultimoAjusteHP;

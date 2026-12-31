@@ -833,7 +833,7 @@ const Mesa = (() => {
         <button class="mesa-chip" onclick="Mesa.muerte('nat1')">1 natural · 2 fallos</button>
         <button class="mesa-chip on" onclick="Mesa.muerte('nat20')">20 natural · 1 PG</button></div>
       <small class="mesa-furtivo-req">Al inicio de tu turno tiras d20, sin modificadores. Si recibes daño a 0 PG es 1 fallo (2 si es crítico); si el daño iguala tus PG máximos, mueres.</small>`}
-      <div class="mesa-acc"><button class="mesa-btn" onclick="App.resetDeathSaves()">Reiniciar</button></div>
+      <div class="mesa-acc">${fa >= 3 ? `<button class="mesa-btn" onclick="Memorial.despedir('${c.id}')">Pasar a En memoria</button>` : ''}<button class="mesa-btn" onclick="App.resetDeathSaves()">Reiniciar</button></div>
     </div></section>`;
   }
   function muerte(tipo) {
@@ -884,6 +884,8 @@ const Mesa = (() => {
     const notas = [];
     if (sub === 'Assassin' && nv >= 3) notas.push(`1.ª ronda: ventaja contra quien no ha actuado y +${nv} de daño (Assassinate)${nv >= 17 ? ` · Death Strike: TS CON CD ${cd} o daño doble` : ''}`);
     if (sub === 'Soulknife' && nv >= 17) notas.push(`Con Hoja psíquica: Rend Mind, TS SAB CD ${cd} o Aturdido`);
+    if (sub === 'Arcane Trickster' && nv >= 9) notas.push('Magical Ambush: si estás Invisible al lanzar un conjuro, desventaja en la salvación contra él');
+    if (sub === 'Arcane Trickster' && nv >= 13) notas.push('Versatile Trickster: Derribar también afecta a otra criatura a 1,5 m de tu Mage Hand');
     const chips = ops.map(g => {
       const on = st.golpes.has(g.id), no = !on && (sel.length >= maxEf || g.costo > quedan);
       return `<button class="mesa-chip ${on ? 'on' : ''}" ${no ? 'disabled' : ''} onclick="Mesa.golpe('${g.id}')">${g.nombre} −${g.costo}d6</button>`;
@@ -962,7 +964,21 @@ const Mesa = (() => {
   /* Daño o curación de un conjuro para verlo de un vistazo: "3d8", "2d8+4"
      (el mod de lanzamiento ya sumado) y, si escala, "+1d8/nv". Los trucos
      suben de dados con el nivel del personaje (5, 11, 17). */
+  /* True Strike (2024): un ataque con el arma equipada, usando la
+     característica de lanzamiento para golpe y daño. */
+  function _trueStrike(c) {
+    const a = Characters.calcArma(c, 'mainHand');
+    if (!a || !c.spellcastingStat) return null;
+    const mod = Characters.calcMod(c.stats[c.spellcastingStat]), nv = c.nivel || 1;
+    const golpe = a.ataque - a.desgloseAtaque[0].v + mod, gwm = (a.desgloseDaño.find(x => x.l === 'GWM') || { v: 0 }).v; // GWM solo suma en la acción de Ataque
+    const fijo = a.dañoFijo - a.desgloseDaño[0].v - gwm + mod;
+    const rad = nv >= 17 ? 3 : nv >= 11 ? 2 : nv >= 5 ? 1 : 0;
+    return { base: `${sg(golpe)} · ${a.dado}${fijo ? sg(fijo) : ''}${rad ? ` + ${rad}d6` : ''}`, escala: '', cura: false, arma: a };
+  }
+  const _esTrueStrike = sp => sp.level === 0 && /^True Strike/.test(sp.name || '') && !sp.concentration;
+
   function _efectoConjuro(c, sp) {
+    if (_esTrueStrike(sp)) return _trueStrike(c);
     const textos = [sp.damage, sp.desc].filter(Boolean).join(' · ');
     const m = textos.match(/(\d+d\d+)(?:\s*\+\s*(SAB|INT|CAR|mod\b|\d+)(?:\s*mod\b)?)?/i);
     if (!m) return null;
@@ -1034,6 +1050,7 @@ const Mesa = (() => {
       det = `<div class="mesa-det" onclick="event.stopPropagation()">
         <div class="mesa-meta">${[sp.castTime, sp.range && App.fmtDist(sp.range), sp.duration, comp && comp.texto].filter(Boolean).map(esc).join(' · ')}</div>
         <p>${esc(sp.desc || '')}</p>
+        ${_esTrueStrike(sp) ? `<p>${ef ? `Con ${esc(c.equipment.mainHand.name)}.${_nivelPicaro(c) && (ef.arma.sutil || ef.arma.aDistancia) ? ` Puede llevar Ataque furtivo: + ${Math.ceil(_nivelPicaro(c) / 2)}d6.` : ''}` : 'Equipa un arma con la que seas competente para ver el golpe y el daño.'}</p>` : ''}
         ${gasta || sp.concentration ? `<p class="mesa-aviso">Al lanzarlo ${[gasta ? 'se marca ' + gasta : '', sp.concentration ? 'pasa a ser tu concentración' : ''].filter(Boolean).join(' y ')}.</p>` : ''}
         <div class="mesa-acc">${btns.join('')}</div></div>`;
     }

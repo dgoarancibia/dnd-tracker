@@ -1157,6 +1157,7 @@
 <link rel="stylesheet" href="css/tema.css?v=3">
 <link rel="stylesheet" href="css/pergamino.css?v=3">
 <link rel="stylesheet" href="css/onix.css?v=4">
+<link rel="stylesheet" href="css/memorial.css?v=1">
 </head>
 <body>
 
@@ -1224,6 +1225,7 @@
       </div>
     </div>
     <div class="char-grid" id="charGrid"></div>
+    <div id="memorialSeccion"></div>
     <button class="idx-diag-btn" onclick="openSyncDiag()">☁ Estado de sincronización</button>
   </main>
 </div>
@@ -1520,7 +1522,8 @@
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script src="js/storage.js?v=60"></script>
-<script src="js/characters.js?v=170"></script>
+<script src="js/characters.js?v=171"></script>
+<script src="js/memorial.js?v=1"></script>
 <script type="module" src="js/firebase.js?v=8"></script>
 <!-- cloud.js también aquí: sincroniza la LISTA de personajes al iniciar sesión -->
 <script type="module" src="js/cloud.js?v=10"></script>
@@ -1791,7 +1794,8 @@ function renderGrid() {
   // (puede haber vuelto desde Firebase antes del fix)
   Storage.purgeDeletedFromLocal();
   const raw   = Storage.getAllCharsList();
-  const chars = _sortChars(raw);
+  const chars = _sortChars(raw.filter(c => !Memorial.esCaido(c)));
+  document.getElementById('memorialSeccion').innerHTML = Memorial.seccion(raw);
   const grid  = document.getElementById('charGrid');
   const label = document.getElementById('charCountLabel');
   label.textContent = chars.length === 1 ? '1 Personaje' : chars.length + ' Personajes';
@@ -1825,6 +1829,7 @@ function renderGrid() {
         })()}</div>
         <div class="char-card-actions">
           <button class="char-action-btn" onclick="openEditModal('${c.id}')" title="Editar">✎</button>
+          <button class="char-action-btn" onclick="Memorial.despedir('${c.id}')" title="Murió: pasar a En memoria" aria-label="Murió: pasar a En memoria">†</button>
           <button class="char-action-btn del" onclick="confirmDelete('${c.id}')" title="Eliminar">✕</button>
         </div>
       </div>
@@ -3154,7 +3159,7 @@ document.addEventListener('keydown', e => {
   } catch(e) {}
 })();
 // ── SW Update — mismo mecanismo que app.html ─────────────────────────────────
-var _SW_EXPECTED_IDX = 560;
+var _SW_EXPECTED_IDX = 561;
 (function() {
   if (!('serviceWorker' in navigator)) return;
   function _forceUpdate(regs) {
