@@ -2,7 +2,7 @@
 // elecciones con lista llena, conjuros al límite, y en multiclase competencia, PG, dados de golpe,
 // espacios, elecciones de la segunda clase y descanso corto. Con `solo` o `multi` corre solo esa parte.
 const puppeteer = require('puppeteer-core');
-const { CHROME, URL_BASE } = require('./entorno');
+const { CHROME, URL_BASE, salida } = require('./entorno');
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 (async () => {
   const browser = await puppeteer.launch({ executablePath: CHROME, headless: 'new', args: process.platform === 'linux' ? ['--no-sandbox'] : [] });
@@ -73,6 +73,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   chk('Draconic nv5: 37 PG (32 + 5), CA 10+DES+CAR y 6 conjuros siempre preparados', e.hp === 37 && dr.ca === 15 && dr.siempre.length === 6, { hp: e.hp, ...dr });
   await p.evaluate(() => { App.openLevelUp(); App.applyLevelUp(); }); await sleep(200); await resolver();
   const n6 = await est(); chk('Draconic nv6: +7 PG y Elemental Affinity sin recargar', n6.hp === 44 && n6.ras.includes('db-elemental-affinity') && !n6.ras.includes('db-dragon-wings'), { hp: n6.hp, ras: n6.ras });
+  chk('una sola clase: no aparece el selector', await p.evaluate(() => { App.openLevelUp(); const x = getComputedStyle(document.getElementById('luClaseCampo')).display === 'none' && document.getElementById('luNivelLabel').textContent === 'Nuevo Nivel'; App.closeLevelUp(); return x; }));
   chk('nv5: Sorcerous Restoration, 4/3/2 espacios, CD 15', e.rec['sorcerous-restoration'] === 1 && e.esp === '1:4 2:3 3:2' && e.cd === 8 + 3 + Math.floor((e.car - 10) / 2), e);
   await ir('/app.html'); r = await resolver(); e = await est();
   chk('al recargar no vuelve a preguntar y conserva Metamagia y subclase', !r.ids.length && e.ras.filter(x => /^mm-/.test(x)).length === 2 && !!e.sub[0], { r, sub: e.sub });
@@ -108,6 +109,24 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   await p.evaluate(async () => { openEditModal(Storage.getActiveId()); await new Promise(r => setTimeout(r, 100)); document.querySelector('.mc-nivel-input').value = 4; saveCreateModal(); });
   await ir('/app.html'); r = await resolver(); e = await est();
   chk('Brujo 3 → 4: +7 PG, 9 dados, competencia +4 y su Mejora', e.hp === antes + 7 && e.dg === 9 && e.pb === 4 && r.ids.includes('asi-4@Brujo') && tiene(e.sub, null) === false && e.sub.every(Boolean), { antes, hp: e.hp, dg: e.dg, pb: e.pb, ids: r.ids });
+
+  // Selector de clase en "Subir de Nivel": Brujo 4 → 5 y luego Hechicero 5 → 6
+  const subir = (clase) => p.evaluate(clase => { App.openLevelUp(); const s = document.getElementById('luClase'); s.value = clase; s.dispatchEvent(new Event('change'));
+    const g = x => document.getElementById(x), o = { ops: [...s.options].map(x => x.textContent), nv: g('luNewLevel').value, dado: g('luHPLabel').textContent, prev: g('luPreview').innerText }; App.applyLevelUp(); return o; }, clase);
+  const nov = () => p.evaluate(() => { const o = document.getElementById('levelUpNewsOverlay'), t = o.innerText; o.style.display = 'none'; return t; });
+  const e0 = await est(), l1 = await subir('Brujo'); await sleep(200); r = await resolver(); e = await est(); let t = await nov();
+  const nv = () => p.evaluate(() => { const c = App.getActiveChar(); return c.nivel + ' ' + c.classes.map(x => x.level).join('/'); });
+  chk('selector: ofrece las dos y sube Brujo 5 sin mover al Hechicero', l1.ops.join() === 'Hechicero 5,Brujo 4' && l1.nv === '5' && /1d8/.test(l1.dado) && /Nivel total: 9 → 10/.test(l1.prev) && await nv() === '5 5/5', { l1, nv: await nv() });
+  chk('Brujo 5: +7 PG, 10 dados, 2 espacios de pacto de nivel 3 y al límite de conjuros', e.hp === e0.hp + 7 && e.dg === 10 && e.esp === '1:4 2:3 3:4' && e.con === e.max && e.tru === e.maxT && r.ids.length && r.ids.every(x => /@Brujo$/.test(x)) && !r.vacias.length, { hp: e.hp, esp: e.esp, con: e.con, max: e.max, r });
+  chk('Novedades: título con las dos cifras y nada del Hechicero', /Brujo 5 \(nivel total 10\)/i.test(t) && !/Sorcerous|Draconic/.test(t), t.slice(0, 300));
+  const e1 = e, l2 = await subir('Hechicero'); await sleep(200); r = await resolver(); e = await est(); t = await nov();
+  chk('Hechicero 6: 1d6, +7 PG con Draconic, 6 puntos y Elemental Affinity en Novedades', /1d6/.test(l2.dado) && e.hp === e1.hp + 7 && e.rec['sorcery-points'] === 6 && await nv() === '6 6/5' && /Elemental Affinity|Afinidad/i.test(t) && !r.vacias.length && r.ids.every(x => !/@Brujo/.test(x)), { l2, hp: e.hp, r, t: t.slice(0, 200) });
+  const tope = await p.evaluate(() => { App.openLevelUp(); const s = document.getElementById('luClase'); s.value = 'Brujo'; s.dispatchEvent(new Event('change')); const i = document.getElementById('luNewLevel'), max = i.max; i.value = 15; App.applyLevelUp(); const c = App.getActiveChar(); App.closeLevelUp(); return { max, t: document.getElementById('toast').textContent, lv: c.classes[1].level }; });
+  chk('no pasa de nivel total 20', tope.max === '14' && /21: el máximo es 20/.test(tope.t) && tope.lv === 5, tope);
+  await ir('/app.html'); r = await resolver(); const e2 = await est();
+  chk('al recargar queda igual', !r.ids.length && e2.hp === e.hp && e2.esp === e.esp && e2.con === e.con, { r, hp: e2.hp });
+  await p.setViewport({ width: 390, height: 844, deviceScaleFactor: 2 }); await p.evaluate(() => { App.openLevelUp(); const s = document.getElementById('luClase'); s.value = 'Brujo'; s.dispatchEvent(new Event('change')); }); await sleep(400);
+  await p.screenshot({ path: salida('subir_multiclase.png') }); await p.evaluate(() => App.closeLevelUp());
 
   // Requisitos: CAR 16, DES 14, SAB 12, FUE 8 (+2 por la Mejora de FUE de la prueba)
   await ir('/index.html');

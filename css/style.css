@@ -4394,6 +4394,10 @@ input[type=number] { -moz-appearance: textfield; }
 .modal-field textarea:focus { border-color: var(--gold-dim); }
 
 .modal-field select { cursor: pointer; }
+/* Subir de Nivel (multiclase): flecha para que se note que es una lista */
+#luClaseCampo { position: relative; margin-bottom: 14px; }
+#luClaseCampo select { padding-right: 34px; }
+#luClaseCampo::after { content: '▾'; position: absolute; right: 14px; bottom: 7px; color: var(--gold); pointer-events: none; }
 
 .modal-note { font-size: 12px; color: var(--text-dim); font-style: italic; margin-bottom: 14px; line-height: 1.5; }
 

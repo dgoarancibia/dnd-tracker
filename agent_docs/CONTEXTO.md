@@ -180,7 +180,8 @@ En el iPad, con la conexión lenta, Torvald y Aztram se fueron a la papelera com
   - Hechicero, Brujo y Bardo recién creados parten sin conjuros y los eligen al abrir la ficha (`eleccionesPorHacer`).
   - Las 4 subclases del PHB 2024 de cada una tienen `prefijo`: el sync reemplaza sus rasgos y conjuros guardados. "Draconic Bloodline" conserva su nombre para no romper fichas. Sus PG se suman al elegirla y al subir; a fichas que ya la tenían no se les tocan los PG.
   - Requisitos: 13+ en la característica principal de todas las clases (`REQ_MULTICLASE`), se exige al crear o al agregar una clase; lo ya combinado no se bloquea.
-  - Pendiente: elegir en "Subir de Nivel" qué clase sube (la secundaria se sube desde el ✎ de la home), selector de Eldritch Invocations, y competencias que da la segunda clase.
+  - "Subir de Nivel" pregunta qué clase sube solo en multiclase (`#luClase`); la secundaria pasa por `Characters.subirSecundaria`. Tope: nivel total 20. La XP se compara con el nivel total.
+  - Pendiente: selector de Eldritch Invocations, y competencias que da la segunda clase.
   - `hechicero_brujo.js [solo|multi]` (termina en `TODO OK`).
 - **Progresión por hito** (nov-2026, Torvald pasa a milestone): `c.progresion = 'hito'` (sin el campo = XP). En Habilidades, el bloque de experiencia trae un selector XP / Hito; con Hito se ocultan XP, barra y "faltan N XP", y queda solo "Subir de nivel" (que nunca exigió XP). Se elige por personaje con `App.setProgresion`.
 - **Nombres bilingües en Mesa** (nov-2026): `SKILLS_DEF` tiene `en` y la columna de tiradas lo muestra en chico bajo el nombre en español; conjuros, rasgos, recursos y concentración muestran el nombre del libro con el español entre paréntesis (`nom()` en mesa.js, misma tabla `Roll20Es` que la ficha clásica). En las pruebas, el nombre del libro es `b.firstChild.textContent`.

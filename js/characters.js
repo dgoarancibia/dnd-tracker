@@ -1305,14 +1305,16 @@ const Characters = (() => {
   // El bonus racial de HP por nivel (hpPerLevel, ej. Dwarven Toughness) se suma
   // a los totales: el mínimo de 1 PV aplica al dado+CON, y el bonus racial va
   // por encima de ese mínimo (las reglas lo tratan como un aumento aparte).
-  function getHPGainHelp(char) {
-    const cfg = CLASES_CONFIG[char.clase];
-    const hitDie = char.hitDie || (cfg && cfg.hitDie);
+  // `clase`: la que sube en multiclase (por defecto, la principal)
+  function getHPGainHelp(char, clase) {
+    const sec = clase && clase !== char.clase ? clasesSecundarias(char).find(x => x.name === clase) : null;
+    const cfg = CLASES_CONFIG[sec ? sec.name : char.clase];
+    const hitDie = sec ? (cfg && cfg.hitDie) : (char.hitDie || (cfg && cfg.hitDie));
     if (!hitDie) return null;
     const conMod = calcMod(char.stats.con);
     const fixed = Math.floor(hitDie / 2) + 1;
     // Especie, y Draconic Resilience si la clase que sube es el Hechicero
-    const raceBonus = getRaceHPPerLevel(char) + (char.subclase === DRACONICO ? 1 : 0);
+    const raceBonus = getRaceHPPerLevel(char) + ((sec ? sec.subclass : char.subclase) === DRACONICO ? 1 : 0);
     return {
       hitDie,
       conMod,
@@ -6200,6 +6202,15 @@ const Characters = (() => {
   // ese total YA incluye el bonus racial de HP por nivel (hpPerLevel, ej.
   // Dwarven Toughness). Por eso NO se vuelve a sumar acá: hacerlo lo duplicaría.
   // Al saltar varios niveles de golpe el usuario ajusta el total a mano.
+  // Sube una clase que no es la principal: su nivel vive en classes[]; el resto (PG, dados de
+  // golpe y espacios por nivel total) es lo mismo que subir la principal, que no se mueve.
+  function subirSecundaria(char, clase, newLevel, hpGained) {
+    const x = clasesSecundarias(char).find(y => y.name === clase);
+    if (!x) return char;
+    x.level = newLevel;
+    return applyLevelUp(char, char.nivel, hpGained);
+  }
+
   function applyLevelUp(char, newLevel, hpGained) {
     char.nivel = newLevel;
     char.hp.max += hpGained;
@@ -7987,6 +7998,6 @@ const Characters = (() => {
     catalogoDe,
     maxNivelConjuro,
     buildLursey,
-    applyLevelUp, pgFijosPorSubir,
+    applyLevelUp, subirSecundaria, pgFijosPorSubir,
   };
 })();

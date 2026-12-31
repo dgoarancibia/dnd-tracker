@@ -965,6 +965,7 @@ const App = (() => {
     });
 
     // Nivel sugerido en modal
+    document.getElementById('luClase').addEventListener('change', luElegirClase);
     document.getElementById('luNewLevel').addEventListener('input', _updateLevelUpPreview);
     document.getElementById('luHPGained').addEventListener('input', _updateLevelUpPreview);
     document.getElementById('srDiceQty').addEventListener('input', _updateShortRestPreview);
@@ -2556,9 +2557,10 @@ const App = (() => {
     const sint = Characters.calcAttunementCount(c.equipment, c.consumables);
     if (sint > Characters.ATTUNEMENT_MAX) add(`Tienes ${sint} objetos sintonizados: el máximo es ${Characters.ATTUNEMENT_MAX}.`, null, null, 'bad');
 
-    if (c.progresion !== 'hito' && c.nivel < 20) {
-      const sig = Characters.getNextLevelXP(c.nivel);
-      if (sig && (c.xp || 0) >= sig) add(`Tu XP alcanza para subir a nivel ${c.nivel + 1}.`, 'nivel', 'Subir de nivel', 'info');
+    const nvTotal = Characters.nivelTotal(c); // la XP va con el nivel total, no con el de una clase
+    if (c.progresion !== 'hito' && nvTotal < 20) {
+      const sig = Characters.getNextLevelXP(nvTotal);
+      if (sig && (c.xp || 0) >= sig) add(`Tu XP alcanza para subir a nivel ${nvTotal + 1}.`, 'nivel', 'Subir de nivel', 'info');
     }
 
     const prepMax = Characters.getPreparedMax ? Characters.getPreparedMax(c) : 0;
@@ -4310,7 +4312,8 @@ const App = (() => {
 
     // Info de personaje + XP al final
     const percPasiva = Characters.calcPercPasiva(c);
-    const nextLevelXP = Characters.getNextLevelXP(c.nivel);
+    const nvTotal = Characters.nivelTotal(c);
+    const nextLevelXP = Characters.getNextLevelXP(nvTotal);
     const currentLevelXP = Characters.getXPForLevel(c.nivel);
     const xpPct = nextLevelXP
       ? Math.min(100, ((c.xp - currentLevelXP) / (nextLevelXP - currentLevelXP)) * 100)
@@ -4483,8 +4486,8 @@ const App = (() => {
             ? (c.xp >= nextLevelXP
                 // Ya alcanza para subir: mostrar el sobrante en vez de "Faltan 0",
                 // que se leía como si la XP extra se hubiera perdido.
-                ? `<strong style="color:var(--gold-light);">¡Podés subir a nivel ${c.nivel+1}!</strong>${c.xp > nextLevelXP ? `<br><span style="color:var(--text-dim);">+${(c.xp - nextLevelXP).toLocaleString()} XP de sobra</span>` : ''}`
-                : `<strong style="color:var(--text);">Nivel ${c.nivel}</strong> → Nivel ${c.nivel+1}<br>Faltan <strong style="color:var(--gold-light);">${(nextLevelXP - c.xp).toLocaleString()}</strong> XP`)
+                ? `<strong style="color:var(--gold-light);">¡Podés subir a nivel ${nvTotal+1}!</strong>${c.xp > nextLevelXP ? `<br><span style="color:var(--text-dim);">+${(c.xp - nextLevelXP).toLocaleString()} XP de sobra</span>` : ''}`
+                : `<strong style="color:var(--text);">Nivel ${nvTotal}</strong> → Nivel ${nvTotal+1}<br>Faltan <strong style="color:var(--gold-light);">${(nextLevelXP - c.xp).toLocaleString()}</strong> XP`)
             : `<strong style="color:var(--gold-light);">¡Nivel máximo alcanzado!</strong>`
           }
         </div>
@@ -4492,7 +4495,7 @@ const App = (() => {
       <div class="xp-bar">
         <div class="xp-bar-fill" style="width:${xpPct}%"></div>
       </div>`}
-      ${c.nivel < 20 ? `<button class="levelup-btn" onclick="App.openLevelUp()">✦ Subir de Nivel</button>` : ''}
+      ${Characters.nivelTotal(c) < 20 ? `<button class="levelup-btn" onclick="App.openLevelUp()">✦ Subir de Nivel</button>` : ''}
     </div>`;
 
     document.getElementById('col-hab-der').innerHTML = htmlDer;
@@ -9854,7 +9857,7 @@ const App = (() => {
     _saveChar();
     // Verificar si subió de nivel
     const newLevel = Characters.getLevelFromXP(newXP);
-    if (newLevel > _char.nivel) {
+    if (newLevel > Characters.nivelTotal(_char)) {
       showToast(`¡Puedes subir al nivel ${newLevel}! Usa "Subir de Nivel".`);
     }
     _renderHabilidadesTab();
@@ -10244,13 +10247,32 @@ const App = (() => {
   ══════════════════════════════════════════════════════ */
 
   function openLevelUp() {
-    document.getElementById('luNewLevel').value = Math.min(20, _char.nivel + 1);
-    document.getElementById('luNewLevel').min = _char.nivel + 1;
+    if (Characters.nivelTotal(_char) >= 20) { showToast('Ya estás en nivel 20'); return; }
+    // Multiclase: se elige qué clase sube. Parte en la principal.
+    const cls = [{ name: _char.clase, level: _char.nivel }, ...Characters.clasesSecundarias(_char)];
+    document.getElementById('luClase').innerHTML = cls.map(x => `<option value="${x.name}">${x.name} ${x.level}</option>`).join('');
+    document.getElementById('luClaseCampo').style.display = cls.length > 1 ? '' : 'none';
+    luElegirClase();
+    document.getElementById('levelUpModal').classList.add('show');
+  }
+
+  // La clase que está subiendo: { name, level, subclass, principal }
+  function _luClase() {
+    const n = document.getElementById('luClase').value;
+    const sec = Characters.clasesSecundarias(_char).find(x => x.name === n);
+    return sec ? { ...sec, principal: false } : { name: _char.clase, level: _char.nivel, subclass: _char.subclase || '', principal: true };
+  }
+
+  function luElegirClase() {
+    const cl = _luClase(), inp = document.getElementById('luNewLevel');
+    inp.value = cl.level + 1;
+    inp.min = cl.level + 1;
+    inp.max = cl.level + 20 - Characters.nivelTotal(_char);
+    document.getElementById('luNivelLabel').textContent = Characters.clasesSecundarias(_char).length ? `Nuevo nivel de ${cl.name}` : 'Nuevo Nivel';
     // El campo es el resultado del dado: la app suma la CON (y el bonus de especie) sola.
     // Prellenado con el valor fijo del dado.
-    document.getElementById('luHPGained').value = Math.floor((_char.hitDie || 8) / 2) + 1;
+    document.getElementById('luHPGained').value = (Characters.getHPGainHelp(_char, cl.name) || { fixed: 5 }).fixed;
     _updateLevelUpPreview();
-    document.getElementById('levelUpModal').classList.add('show');
   }
 
   function closeLevelUp() {
@@ -10261,8 +10283,9 @@ const App = (() => {
      sube varios niveles) + mod CON por nivel + bonus de especie por nivel (ej.
      Dwarven Toughness). Cada nivel da al menos 1 PG. */
   function _luHPTotal() {
-    const help = Characters.getHPGainHelp(_char);
-    const niveles = Math.max(1, (parseInt(document.getElementById('luNewLevel').value) || _char.nivel + 1) - _char.nivel);
+    const cl = _luClase();
+    const help = Characters.getHPGainHelp(_char, cl.name);
+    const niveles = Math.max(1, (parseInt(document.getElementById('luNewLevel').value) || cl.level + 1) - cl.level);
     const dado = parseInt(document.getElementById('luHPGained').value) || 0;
     if (!help) return { total: dado, niveles, dado, help: null };
     const total = Math.max(niveles, dado + help.conMod * niveles) + help.raceBonus * niveles;
@@ -10281,23 +10304,23 @@ const App = (() => {
     if (inp) { inp.min = niveles; inp.max = help.hitDie * niveles; }
     const con = help.conMod * niveles, raza = help.raceBonus * niveles;
     el.innerHTML =
-      `<b>${dado}</b> (dado) ${con >= 0 ? '+' : '−'} <b>${Math.abs(con)}</b> (CON${niveles > 1 ? ` ×${niveles}` : ''})${raza ? ` + <b>${raza}</b> (${_char.subclase === 'Draconic Bloodline' ? 'especie y subclase' : 'especie'})` : ''} = <b>${total} PG</b>
+      `<b>${dado}</b> (dado) ${con >= 0 ? '+' : '−'} <b>${Math.abs(con)}</b> (CON${niveles > 1 ? ` ×${niveles}` : ''})${raza ? ` + <b>${raza}</b> (${_luClase().subclass !== 'Draconic Bloodline' ? 'especie' : help.raceBonus > 1 ? 'especie y subclase' : 'subclase'})` : ''} = <b>${total} PG</b>
        <span class="lu-hp-help-note">Escribe solo lo que salió en ${n ? `los ${n} dados` : 'el dado'}: la CON se suma sola. Valor fijo si no tiras: ${help.fixed}${niveles > 1 ? ' por nivel' : ''}. Si una dote suma PG por nivel, agrégalo aparte.</span>`;
   }
 
   function _updateLevelUpPreview() {
-    const newLevel = parseInt(document.getElementById('luNewLevel').value) || _char.nivel + 1;
+    const cl = _luClase();
+    const newLevel = parseInt(document.getElementById('luNewLevel').value) || cl.level + 1;
     _renderHPGainHelp();
     const hpGained = _luHPTotal().total;
-    const otras = Characters.nivelTotal(_char) - _char.nivel; // niveles de las otras clases
-    const newProf = Characters.calcProfBonus(newLevel + otras);
-    const oldProf = Characters.calcProfBonus(Characters.nivelTotal(_char));
-    const newCD = _char.spellcastingStat ? Characters.calcCD({ ..._char, nivel: newLevel, classes: (_char.classes || []).map((x, i) => i ? x : { ...x, level: newLevel }) }) : null;
-
-    // Calcular slots usando multiclase (actualizar nivel de clase principal)
+    const totalAntes = Characters.nivelTotal(_char), totalNuevo = totalAntes + newLevel - cl.level;
+    const newProf = Characters.calcProfBonus(totalNuevo);
+    const oldProf = Characters.calcProfBonus(totalAntes);
+    // Slots y CD con la clase elegida ya en su nivel nuevo
     const previewClasses = (_char.classes && _char.classes.length
-      ? _char.classes.map((cl, i) => i === 0 ? { ...cl, level: newLevel } : cl)
+      ? _char.classes.map((x, i) => (cl.principal ? i === 0 : i > 0 && x.name === cl.name) ? { ...x, level: newLevel } : x)
       : [{ name: _char.clase, level: newLevel, subclass: '' }]);
+    const newCD = _char.spellcastingStat ? Characters.calcCD({ ..._char, nivel: cl.principal ? newLevel : _char.nivel, classes: previewClasses }) : null;
     const newSlots = Characters.calcMulticlassSlots(previewClasses);
     const slotsStr = Object.entries(newSlots)
       .filter(([, v]) => v.max > 0)
@@ -10305,7 +10328,7 @@ const App = (() => {
       .join(' · ');
 
     document.getElementById('luPreview').innerHTML =
-      `Nivel: <strong>${_char.nivel} → ${newLevel}</strong><br>
+      `${previewClasses.length > 1 ? cl.name : 'Nivel'}: <strong>${cl.level} → ${newLevel}</strong>${previewClasses.length > 1 ? ` · Nivel total: <strong>${totalAntes} → ${totalNuevo}</strong>` : ''}<br>
        Prof Bonus: <strong>+${oldProf} → +${newProf}</strong>
        ${newCD ? `· CD Conjuros: <strong>${newCD}</strong>` : ''}<br>
        HP: <strong>+${hpGained} (${_char.hp.max} → ${_char.hp.max + hpGained})</strong><br>
@@ -10315,9 +10338,12 @@ const App = (() => {
   function applyLevelUp() {
     const newLevel = parseInt(document.getElementById('luNewLevel').value);
     const hpGained = _luHPTotal().total;
-    if (newLevel <= _char.nivel) { showToast('El nivel debe ser mayor al actual'); return; }
+    const cl = _luClase();
+    if (!(newLevel > cl.level)) { showToast('El nivel debe ser mayor al actual'); return; }
+    const totalNuevo = Characters.nivelTotal(_char) + newLevel - cl.level;
+    if (totalNuevo > 20) { showToast(`Nivel total ${totalNuevo}: el máximo es 20`); return; }
 
-    const oldLevel = _char.nivel;
+    const oldLevel = cl.level;
 
     // Snapshot ANTES de mutar: necesario para el diff numérico en Novedades.
     const beforeSnap = {
@@ -10330,7 +10356,7 @@ const App = (() => {
                       ? _char.classes
                       : [{ name: _char.clase, level: oldLevel, subclass: _char.subclase || '' }]
                   ),
-      preparedMax: Characters.getPreparedMaxAtLevel(_char, oldLevel),
+      preparedMax: Characters.getPreparedMaxAtLevel(_char, _char.nivel),
       hpMax:      _char.hp.max,
     };
 
@@ -10339,7 +10365,8 @@ const App = (() => {
     const _bestiaDe = () => { const cp = _char.companion; return cp && cp.beast && Characters.PRIMAL_COMPANION_BEASTS ? Characters.PRIMAL_COMPANION_BEASTS[cp.beast] : null; };
     const _bAntes = _bestiaDe() ? _bestiaDe().calcMaxHP(getRangerLevel(_char)) : null;
 
-    Characters.applyLevelUp(_char, newLevel, hpGained);
+    if (cl.principal) Characters.applyLevelUp(_char, newLevel, hpGained);
+    else Characters.subirSecundaria(_char, cl.name, newLevel, hpGained);
     // Rasgos, recursos y conjuros de subclase del nivel nuevo, sin esperar a recargar
     if (_char.id !== 'lursey-brumaclara') { _syncCharData(_char); _refreshCharFeatures(_char); }
 
@@ -10352,20 +10379,21 @@ const App = (() => {
     _renderHeader();
     _renderCombateTab();
     _renderHabilidadesTab();
-    showToast(`¡Nivel ${newLevel}! ✦`);
+    showToast(Characters.clasesSecundarias(_char).length ? `¡${cl.name} ${newLevel}! Nivel total ${totalNuevo} ✦` : `¡Nivel ${newLevel}! ✦`);
 
     // Calcular features nuevas (las que corresponden a niveles entre oldLevel+1 y newLevel)
-    const newFeatures = _getNewFeaturesForLevel(oldLevel, newLevel);
+    const newFeatures = _getNewFeaturesForLevel(cl.name, cl.subclass, oldLevel, newLevel);
 
     // Disparar elecciones pendientes, y al final mostrar novedades
     // Pasamos oldLevel explícitamente porque _char.nivel ya es newLevel en este punto
-    const pending = Characters.getPendingChoices(_char, newLevel, oldLevel);
+    // Las de las clases secundarias salen solas: getPendingChoices trae las que falten.
+    const pending = Characters.getPendingChoices(_char, _char.nivel, cl.principal ? oldLevel : _char.nivel);
     const afterChoices = () => {
       _renderCombateTab();
       _renderHabilidadesTab();
       // Siempre mostramos Novedades: aunque no haya features nuevas, casi
       // siempre hay cambios numéricos (slots, preparados, prof, dados de golpe).
-      _showLevelUpNews(newLevel, newFeatures, beforeSnap);
+      _showLevelUpNews(newLevel, newFeatures, beforeSnap, cl.name);
     };
     if (pending.length > 0) {
       openChoicesQueue(pending, afterChoices);
@@ -10375,8 +10403,8 @@ const App = (() => {
   }
 
   // Devuelve las features que se ganan al pasar de oldLevel a newLevel
-  function _getNewFeaturesForLevel(oldLevel, newLevel) {
-    const claseCfg = Characters.CLASE_FEATURES[_char.clase];
+  function _getNewFeaturesForLevel(clase, subclase, oldLevel, newLevel) {
+    const claseCfg = Characters.CLASE_FEATURES[clase];
     if (!claseCfg) return [];
     const allNew  = claseCfg.features(newLevel);
     const allOld  = claseCfg.features(oldLevel);
@@ -10385,14 +10413,10 @@ const App = (() => {
 
     // Features de subclase también
     let subFeatures = [];
-    for (const [_sn] of _subclasesDe(_char)) {
-      const subCfg = Characters.SUBCLASES_CONFIG && Characters.SUBCLASES_CONFIG[_sn];
-      if (subCfg && typeof subCfg.features === 'function') {
-        const subNew = subCfg.features(newLevel);
-        const subOld = subCfg.features(oldLevel);
-        const subOldIds = new Set(subOld.map(f => f.id));
-        subFeatures = subNew.filter(f => !subOldIds.has(f.id));
-      }
+    const subCfg = Characters.SUBCLASES_CONFIG && Characters.SUBCLASES_CONFIG[subclase];
+    if (subCfg && typeof subCfg.features === 'function') {
+      const subOldIds = new Set(subCfg.features(oldLevel).map(f => f.id));
+      subFeatures = subCfg.features(newLevel).filter(f => !subOldIds.has(f.id));
     }
 
     return [...classFeatures, ...subFeatures];
@@ -10400,7 +10424,7 @@ const App = (() => {
 
   // Modal de novedades al subir de nivel.
   // `before` = snapshot pre-subida (ver applyLevelUp) para el diff numérico.
-  function _showLevelUpNews(newLevel, features, before) {
+  function _showLevelUpNews(newLevel, features, before, clase) {
     let overlay = document.getElementById('levelUpNewsOverlay');
     if (!overlay) {
       overlay = document.createElement('div');
@@ -10420,7 +10444,7 @@ const App = (() => {
       document.body.appendChild(overlay);
     }
 
-    document.getElementById('levelUpNewsTitle').textContent = `✦ Nivel ${newLevel} — Novedades`;
+    document.getElementById('levelUpNewsTitle').textContent = Characters.clasesSecundarias(_char).length ? `✦ ${clase} ${newLevel} (nivel total ${Characters.nivelTotal(_char)}) — Novedades` : `✦ Nivel ${newLevel} — Novedades`;
 
     const secHd = (t) => `<div style="font-family:'Cinzel',serif;font-size:11px;letter-spacing:1.5px;text-transform:uppercase;color:var(--gold-light);margin:16px 0 8px;">${t}</div>`;
     const row = (label, val) => `<div style="display:flex;justify-content:space-between;gap:12px;font-size:13px;padding:5px 0;border-bottom:1px solid var(--border);"><span style="color:var(--text-mid);">${label}</span><strong>${val}</strong></div>`;
@@ -10468,7 +10492,7 @@ const App = (() => {
 
         // Preparados: solo para prepared casters (para known casters el label
         // correcto es "conjuros conocidos" y lo mostramos como tal).
-        const newPrep = Characters.getPreparedMaxAtLevel(_char, newLevel);
+        const newPrep = Characters.getPreparedMaxAtLevel(_char, _char.nivel);
         if (newPrep !== before.preparedMax) {
           // En 2024 el máximo sale de la tabla de la clase, no de nivel+mod,
           // así que ya no se muestra el desglose de la fórmula 2014.
