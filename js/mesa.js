@@ -124,7 +124,7 @@ const Mesa = (() => {
     const pct = max > 0 ? current / max : 0;
     const nivelVida = pct <= 0.25 ? 'crit' : pct <= 0.5 ? 'mid' : 'ok';
     const ca = Characters.calcCA(c), init = Characters.calcInit(c), cd = Characters.calcCD(c);
-    const pb = Characters.calcProfBonus(c.nivel);
+    const pb = Characters.calcProfBonus(Characters.nivelTotal(c));
     const clases = (c.classes && c.classes.length ? c.classes : [{ name: c.clase, level: c.nivel }])
       .map(x => `${x.name} ${x.level}`).join(' / ');
     const img = $('charAvatarImg');
@@ -341,7 +341,7 @@ const Mesa = (() => {
     // Soulknife: Hojas psíquicas (1d6 con la acción de Ataque; 1d4 con la Adicional)
     if (_subPicaro(c) === 'Soulknife' && _nivelPicaro(c) >= 3) {
       const mod = Math.max(Characters.calcMod(c.stats.des), Characters.calcMod(c.stats.for));
-      const golpe = mod + Characters.calcProfBonus(c.nivel), dmg = d => `${d}${mod ? (mod > 0 ? '+' : '') + mod : ''}`;
+      const golpe = mod + Characters.calcProfBonus(Characters.nivelTotal(c)), dmg = d => `${d}${mod ? (mod > 0 ? '+' : '') + mod : ''}`;
       const noA = usados >= maxAtq ? (maxAtq > 1 ? `Ya hiciste tus ${maxAtq} ataques` : 'Ya atacaste este turno') : t.action && !usados ? 'Ya usaste tu Acción en otra cosa' : '';
       const noB = t.bonus ? 'Ya usaste tu Acción adicional' : !usados ? 'Primero ataca con la primera hoja' : '';
       const tx = 'psíquico · Sutil · Arrojadiza 18/36 m · Vex';
@@ -743,7 +743,7 @@ const Mesa = (() => {
     const comp = c.companion;
     const b = comp && comp.beast && comp.summoned !== false ? Characters.PRIMAL_COMPANION_BEASTS[comp.beast] : null;
     if (!b) return null;
-    const sab = Characters.calcMod(c.stats.sab), pb = Characters.calcProfBonus(c.nivel);
+    const sab = Characters.calcMod(c.stats.sab), pb = Characters.calcProfBonus(Characters.nivelTotal(c));
     const nivel = c.classes && c.classes.length ? ((c.classes.find(x => x.name === 'Explorador') || {}).level || 0) : c.nivel;
     const max = b.calcMaxHP(nivel);
     const a = b.attacks[0];
@@ -875,7 +875,7 @@ const Mesa = (() => {
     const ops = (Characters.GOLPES_ASTUTOS || []).filter(g => nv >= g.nivel && (!g.sub || g.sub === sub));
     const sel = ops.filter(g => st.golpes.has(g.id));
     return { nv, sub, dados, ops, sel, quedan: dados - sel.reduce((n, g) => n + g.costo, 0), maxEf: nv >= 11 ? 2 : 1,
-      cd: 8 + Characters.calcMod(c.stats.des) + Characters.calcProfBonus(c.nivel) };
+      cd: 8 + Characters.calcMod(c.stats.des) + Characters.calcProfBonus(Characters.nivelTotal(c)) };
   }
   function _furtivo(c) {
     if (!_nivelPicaro(c)) return '';
@@ -1095,7 +1095,7 @@ const Mesa = (() => {
      Acción adicional; con el eco activo, intercambiar posición también. */
   function _filaEco(c, f) {
     const activo = !!c.echoActive;
-    const ca = 14 + Characters.calcProfBonus(c.nivel);
+    const ca = 14 + Characters.calcProfBonus(Characters.nivelTotal(c));
     const no = activo ? '' : _turnoUsado(c, 'bonusAction');
     return { eco: true, no, html: _fila({ id: 'eco', icono: 'iconos/eco', nombre: activo ? 'Eco activo' : 'Invocar eco', num: '', no,
       sub: activo ? `CA ${ca} · 1 PG · se mueve 9 m gratis · ataca desde su lugar` : `Manifest Echo · a 4,5 m · CA ${ca}, 1 PG`,
@@ -1110,7 +1110,7 @@ const Mesa = (() => {
   function _tarjetaEco(c) {
     if (!_esEcoKnight(c)) return '';
     const activo = !!c.echoActive;
-    const ca = 14 + Characters.calcProfBonus(c.nivel);
+    const ca = 14 + Characters.calcProfBonus(Characters.nivelTotal(c));
     const sinAdicional = App.enCombate() && _turnoUsado(c, 'bonusAction');
     const un = (c.resources || []).find(r => r.id === 'echo-unleash');
     const puntosUn = un && un.max > 0 ? `<div class="mesa-rec"><div>Unleash Incarnation<small>+1 ataque desde el eco al usar Atacar</small></div><span class="mesa-pts">${

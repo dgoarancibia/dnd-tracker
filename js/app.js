@@ -29,12 +29,19 @@ const App = (() => {
       const n = String(f);
       return { id: n.toLowerCase().replace(/[^a-z0-9]/g,'-').replace(/-+/g,'-'), name:n, source:c.clase, type:'passive', action:null, range:null, recharge:null, desc:'', fullDesc:'' };
     });
+    // Multiclase: los rasgos de las otras clases, a su propio nivel
+    Characters.clasesSecundarias(c).forEach(x => {
+      const cf = Characters.CLASE_FEATURES[x.name];
+      if (cf && typeof cf.features === 'function') cf.features(x.level).forEach(f => {
+        if (f && f.id && !claseFeatList.some(y => y.id === f.id)) claseFeatList.push({ ...f });
+      });
+    });
     // Conservar las features que NO vienen del catálogo de clase: las de
     // subclase y las de trasfondo (Magic Initiate, Wanderer…). Antes solo
     // se salvaban las de subclase, así que un refresco borraba las del
     // trasfondo y el jugador perdía su feat de origen.
-    const esDeSubclase = (f) =>
-      f.source && c.subclase && f.source.toLowerCase().includes(c.subclase.toLowerCase());
+    const _subs = [c.subclase, ...Characters.clasesSecundarias(c).map(x => x.subclass)].filter(Boolean).map(x => x.toLowerCase());
+    const esDeSubclase = (f) => f.source && _subs.some(x => f.source.toLowerCase().includes(x));
     const esDeTrasfondo = (f) =>
       (f.source && /trasfondo/i.test(f.source)) || (f.id && f.id.startsWith('bg-'));
     // Un rasgo narrativo de trasfondo que ya no está en el catálogo (p. ej.
@@ -62,6 +69,14 @@ const App = (() => {
         if (n[k] !== undefined) f[k] = n[k];
       });
     });
+    // Subclases ya pasadas a 2024 (tienen `prefijo`): su lista sale entera del catálogo,
+    // para que se vayan los rasgos de 2014 y entren los del nivel actual.
+    subs.forEach(([sn, slv]) => {
+      const sub = Characters.SUBCLASES_CONFIG[sn];
+      if (!sub || !sub.prefijo) return;
+      for (let i = conservadas.length - 1; i >= 0; i--) if ((conservadas[i].id || '').startsWith(sub.prefijo)) conservadas.splice(i, 1);
+      sub.features(slv || nivel).forEach(f => { conservadas.push({ ...f }); conservadasIds.add(f.id); });
+    });
     c.features = [
       ...claseFeatList.filter(f => !conservadasIds.has(f.id)),
       ...conservadas,
@@ -74,7 +89,7 @@ const App = (() => {
       Object.entries(c.choices).forEach(([choiceId, val]) => {
         // Metamagias elegidas (pickMultiple)
         if (choiceId.startsWith('metamagic-') && Array.isArray(val)) {
-          const levelNum = choiceId.replace('metamagic-', '');
+          const levelNum = choiceId.replace('metamagic-', '').replace('@', ' de ');
           val.forEach(mmId => {
             const mmDef = Characters.METAMAGIC_OPTIONS && Characters.METAMAGIC_OPTIONS.find(m => m.id === mmId);
             if (!mmDef) return;
@@ -102,7 +117,7 @@ const App = (() => {
       const featDef = (Characters.GENERAL_FEATS || []).find(f => f.id === val.featId);
       const fId = val.featId + '-' + choiceId;
       if (!featDef || c.features.some(f => f.id === fId)) return;
-      c.features.push({ id:fId, name:featDef.name, source:`Feat · Nivel ${choiceId.replace('asi-','')}`, type:'passive', action:'Pasiva', range:'Personal', recharge:null, desc:featDef.desc, fullDesc:featDef.fullDesc || '',
+      c.features.push({ id:fId, name:featDef.name, source:`Feat · Nivel ${choiceId.replace('asi-','').replace('@',' de ')}`, type:'passive', action:'Pasiva', range:'Personal', recharge:null, desc:featDef.desc, fullDesc:featDef.fullDesc || '',
         ...((val.asiAplicado || val.asiStat) ? { asiAplicado: val.asiAplicado !== undefined ? val.asiAplicado : val.asiStat } : {}) });
     });
   }
@@ -219,7 +234,8 @@ const App = (() => {
     //     al cálculo 2024 sin devolver los ya gastados.
     {
       const cls = c.classes && c.classes.length ? c.classes : [{ name: c.clase, level: c.nivel || 1, subclass: c.subclase || '' }];
-      const medio = cls.some(x => x && (Characters.CLASES_CONFIG[x.name] || {}).slotTable === 'half');
+      // El Brujo entra también: su tabla daba 3 y 4 espacios a niveles donde son 2 y 3.
+      const medio = cls.some(x => x && /half|warlock/.test((Characters.CLASES_CONFIG[x.name] || {}).slotTable));
       if (medio) {
         const tabla = Characters.calcMulticlassSlots(cls);
         if (!c.spellSlots) c.spellSlots = {};
@@ -336,6 +352,30 @@ const App = (() => {
       });
     }
 
+    // 2c. Multiclase: recursos de las otras clases, a su nivel. Y fuera los del Brujo 2014 que
+    //     ya no existen (los espacios de pacto viven en spellSlots).
+    Characters.clasesSecundarias(c).forEach(x => {
+      const cf = Characters.CLASE_FEATURES[x.name];
+      if (!cf || typeof cf.resources !== 'function') return;
+      if (!c.resources) c.resources = [];
+      cf.resources(x.level, x.subclass || '').forEach(newR => {
+        const existing = c.resources.find(r => r.id === newR.id);
+        if (!existing) { c.resources.push({ ...newR }); changed = true; }
+        else _syncResource(existing, newR);
+      });
+    });
+    if ((c.resources || []).some(r => r.id === 'pact-slots' || r.id === 'eldritch-invocations')) {
+      c.resources = c.resources.filter(r => r.id !== 'pact-slots' && r.id !== 'eldritch-invocations');
+      changed = true;
+    }
+
+    // 2d. Multiclase: dados de golpe = nivel total (antes solo contaba la clase principal)
+    const _nt = Characters.nivelTotal(c);
+    if ((c.classes || []).length > 1 && c.hitDice && c.hitDice.max !== _nt) {
+      c.hitDice.current = Math.min(_nt, (c.hitDice.current || 0) + Math.max(0, _nt - c.hitDice.max));
+      c.hitDice.max = _nt; changed = true;
+    }
+
     // 3. Re-sync recursos de subclase (dependen de stats: CON mod, Prof Bonus, etc.)
     for (const [_subNombre, _subNivel] of _subclasesDe(c)) {
       const subConf = Characters.SUBCLASES_CONFIG && Characters.SUBCLASES_CONFIG[_subNombre];
@@ -390,9 +430,15 @@ const App = (() => {
         const nivel = _subNivel || 1;
         // Solo hasta el nivel de conjuro que el personaje ya puede lanzar: varias
         // subclases devuelven la lista completa sin mirar el nivel.
-        const maxLvl = Characters.getMaxSpellLevel ? Characters.getMaxSpellLevel(c.clase, c.nivel || 1, c) : 9;
+        const maxLvl = Characters.maxNivelConjuro(c);
         const subclSpells = subConf.subclassSpells(nivel, c).filter(s => !(s.level > maxLvl));
         if (!c.spells) c.spells = [];
+        // Tabla 2024: fuera los conjuros de subclase guardados que ya no están en ella
+        if (subConf.prefijoConjuros) {
+          const vigentes = new Set(subclSpells.map(s => s.id)), n0 = c.spells.length;
+          c.spells = c.spells.filter(s => !((s.domain || s.cantrip_subclass) && (s.id || '').startsWith(subConf.prefijoConjuros)) || vigentes.has(s.id));
+          if (c.spells.length !== n0) changed = true;
+        }
         // Circle of the Land: fuera los conjuros de un terreno que ya no es el elegido
         const antes = c.spells.length;
         c.spells = c.spells.filter(s => !s.land || s.land === c.landType);
@@ -1533,7 +1579,7 @@ const App = (() => {
     if (!_char) return;
     // Pergamino muestra motivos propios de la clase en la cabecera (css/pergamino.css)
     document.documentElement.dataset.clase = _char.clase || '';
-    const prof = Characters.calcProfBonus(_char.nivel);
+    const prof = Characters.calcProfBonus(Characters.nivelTotal(_char));
     const cd   = Characters.calcCD(_char);
     const atq  = Characters.calcAtaqueBonus(_char);
     const init = Characters.calcInit(_char);
@@ -2063,7 +2109,7 @@ const App = (() => {
 
   function _renderCombateIzq() {
     const c = _char;
-    const prof = Characters.calcProfBonus(c.nivel);
+    const prof = Characters.calcProfBonus(Characters.nivelTotal(c));
     const conMod = Characters.calcMod(c.stats.con);
 
     let html = `
@@ -2861,7 +2907,7 @@ const App = (() => {
 
       // Panel del Echo — solo para Echo Knight
       const echoPanel = isEchoKnight ? (() => {
-        const echoCA = 14 + Characters.calcProfBonus(c.nivel);   // el eco tiene CA 14 + BC, no la tuya
+        const echoCA = 14 + Characters.calcProfBonus(Characters.nivelTotal(c));   // el eco tiene CA 14 + BC, no la tuya
         const active = !!c.echoActive;
         return `
         <div class="ability-card${active ? ' echo-active-card' : ''}" style="margin-bottom:8px;">
@@ -2933,7 +2979,8 @@ const App = (() => {
 
     // Habilidades — separar clase vs subclase para secciones distintas
     const features = c.features || [];
-    const isSubclaseFeat = f => f.source && c.subclase && f.source.toLowerCase().includes(c.subclase.toLowerCase());
+    const _subNoms = [c.subclase, ...Characters.clasesSecundarias(c).map(x => x.subclass)].filter(Boolean).map(x => x.toLowerCase());
+    const isSubclaseFeat = f => f.source && _subNoms.some(x => f.source.toLowerCase().includes(x));
     const classFeats = features.filter(f => !isSubclaseFeat(f));
     const subclassFeats = features.filter(f => isSubclaseFeat(f));
 
@@ -3062,7 +3109,7 @@ const App = (() => {
           // Evitar duplicados con featFeatures
           const alreadyShown = featFeatures.some(f => f.id === val.featId + '-' + choiceId || f.name === (featDef && featDef.name));
           if (featDef && !alreadyShown) {
-            asiFeats.push({ ...featDef, source: `ASI · Nivel ${choiceId.replace('asi-','')}` });
+            asiFeats.push({ ...featDef, source: `ASI · Nivel ${choiceId.replace('asi-','').replace('@',' de ')}` });
           }
         }
       });
@@ -3298,7 +3345,7 @@ const App = (() => {
     const isKnownCasterCtx = Characters.isKnownCaster(c);
 
     // Catálogo completo de la clase (used for both known and prepare casters)
-    const classCatalog = (Characters.CLASE_SPELLS && Characters.CLASE_SPELLS[c.clase]) || [];
+    const classCatalog = Characters.catalogoDe(c);
     // Para prepare casters: unión de catálogo + spells propios del personaje (de subclase/dominio/raza)
     // Para known casters: catálogo completo solamente
     let sourceSpells;
@@ -3333,7 +3380,7 @@ const App = (() => {
     // hasta nivel 9, pero ofrecer "Nvl 6" a un Clérigo nv6 (que llega a 3) es
     // un filtro que nunca devuelve nada.
     const maxLvlAccesible = Characters.getMaxSpellLevel
-      ? Characters.getMaxSpellLevel(c.clase, c.nivel || 1, c)
+      ? Characters.maxNivelConjuro(c)
       : 9;
     const levels = [...new Set(
       sourceSpells.filter(s => s.level > 0 && s.level <= maxLvlAccesible).map(s => s.level)
@@ -3634,7 +3681,7 @@ const App = (() => {
       }
       const castStat  = c.spellcastingStat || 'car';
       const castMod   = Characters.calcMod(c.stats[castStat]);
-      const profBonus = Characters.calcProfBonus(c.nivel);
+      const profBonus = Characters.calcProfBonus(Characters.nivelTotal(c));
       const attackStr = (profBonus + castMod) >= 0 ? `+${profBonus + castMod}` : `${profBonus + castMod}`;
       htmlDer += `
       <div class="note-block" style="margin-top:12px;">
@@ -4253,7 +4300,7 @@ const App = (() => {
 
   function _renderHabilidadesTab() {
     const c = _char;
-    const prof = Characters.calcProfBonus(c.nivel);
+    const prof = Characters.calcProfBonus(Characters.nivelTotal(c));
 
     const STAT_LABELS = { for:'FUE',des:'DES',con:'CON',int:'INT',sab:'SAB',car:'CAR' };
 
@@ -4540,7 +4587,7 @@ const App = (() => {
 
   function _maxVinculos(c) {
     // Usos = Bono de Competencia (Tasha's).
-    return Characters.calcProfBonus ? Characters.calcProfBonus(c.nivel || 1) : 3;
+    return Characters.calcProfBonus ? Characters.calcProfBonus(Characters.nivelTotal(c)) : 3;
   }
 
   function _bonded(c) {
@@ -5141,7 +5188,7 @@ const App = (() => {
 
   function _renderCompanionHTML(c) {
     const nivelRanger = getRangerLevel(c);      // la bestia escala con esto
-    const pb    = Characters.calcProfBonus(c.nivel);  // PB: nivel total (multiclase)
+    const pb    = Characters.calcProfBonus(Characters.nivelTotal(c));  // PB: nivel total (multiclase)
     const wisMod = Characters.calcMod(c.stats.sab);
 
     const companion = c.companion || {};
@@ -7536,7 +7583,7 @@ const App = (() => {
     // Si el spell viene del catálogo pero no está en char.spells aún,
     // lo agregamos automáticamente (prepare casters eligen de la lista completa)
     if (!spell) {
-      const catalog = (Characters.CLASE_SPELLS && Characters.CLASE_SPELLS[_char.clase]) || [];
+      const catalog = Characters.catalogoDe(_char);
       const fromCatalog = catalog.find(s => s.id === id);
       if (fromCatalog && fromCatalog.level > 0) {
         if (!_char.spells) _char.spells = [];
@@ -7613,7 +7660,7 @@ const App = (() => {
   // Agrega un conjuro/cantrip a la lista de "conocidos"
   function addKnownSpell(id) {
     if (!_char) return;
-    const catalog = (Characters.CLASE_SPELLS && Characters.CLASE_SPELLS[_char.clase]) || [];
+    const catalog = Characters.catalogoDe(_char);
     const spell = catalog.find(s => s.id === id);
     if (!spell) return;
     if (!_char.spells) _char.spells = [];
@@ -8771,7 +8818,7 @@ const App = (() => {
     const maxKnown= Characters.getCantripsKnown(c);  // null = sin límite fijo
 
     // Catálogo: todos los cantrips de la clase (level === 0) más los que ya tiene el personaje
-    const catalog = (Characters.CLASE_SPELLS && Characters.CLASE_SPELLS[c.clase] || []).filter(s => s.level === 0);
+    const catalog = Characters.catalogoDe(c).filter(s => s.level === 0);
     // Cantrips que ya tiene guardados
     const existing= (c.spells || []).filter(s => s.level === 0);
     // Unir: catálogo + los que el personaje ya tiene y no están en el catálogo
@@ -8841,7 +8888,7 @@ const App = (() => {
     //   - Cantrips de subclase: siempre incluidos tal cual
     //   - Cantrips pagados: solo los seleccionados
     const keepFree    = (c.spells || []).filter(s => s.level === 0 && freeIds.has(s.id));
-    const catalog     = (Characters.CLASE_SPELLS && Characters.CLASE_SPELLS[c.clase] || []).filter(s => s.level === 0);
+    const catalog     = Characters.catalogoDe(c).filter(s => s.level === 0);
     const existingPaid= (c.spells || []).filter(s => s.level === 0 && !freeIds.has(s.id));
 
     // Para cada ID seleccionado: buscar en spells existentes (preserva cambios manuales),
@@ -9472,13 +9519,16 @@ const App = (() => {
     const clase = choice.clase || (_char && _char.clase);
     const catalog = (Characters.CLASE_SPELLS && Characters.CLASE_SPELLS[clase]) || [];
     const maxLvl  = cantripOnly ? 0 : (choice.maxSpellLevel || 9);
-    const minLvl  = cantripOnly ? 0 : 1;
+    const minLvl  = cantripOnly ? 0 : (choice.minSpellLevel || 1);
 
     // Filtrar: solo hechizos del nivel correcto que el personaje NO tiene ya
     const ownedIds = new Set((_char && _char.spells || []).map(s => s.id));
+    // Por nombre también: Hechicero y Brujo comparten conjuros con ids distintos
+    const _nom = s => (s.name || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+    const ownedNames = new Set((_char && _char.spells || []).map(_nom));
     const available = catalog.filter(s => {
       if (s.level < minLvl || s.level > maxLvl) return false;
-      if (ownedIds.has(s.id)) return false;
+      if (ownedIds.has(s.id) || ownedNames.has(_nom(s))) return false;
       return true;
     });
 
@@ -10231,7 +10281,7 @@ const App = (() => {
     if (inp) { inp.min = niveles; inp.max = help.hitDie * niveles; }
     const con = help.conMod * niveles, raza = help.raceBonus * niveles;
     el.innerHTML =
-      `<b>${dado}</b> (dado) ${con >= 0 ? '+' : '−'} <b>${Math.abs(con)}</b> (CON${niveles > 1 ? ` ×${niveles}` : ''})${raza ? ` + <b>${raza}</b> (especie)` : ''} = <b>${total} PG</b>
+      `<b>${dado}</b> (dado) ${con >= 0 ? '+' : '−'} <b>${Math.abs(con)}</b> (CON${niveles > 1 ? ` ×${niveles}` : ''})${raza ? ` + <b>${raza}</b> (${_char.subclase === 'Draconic Bloodline' ? 'especie y subclase' : 'especie'})` : ''} = <b>${total} PG</b>
        <span class="lu-hp-help-note">Escribe solo lo que salió en ${n ? `los ${n} dados` : 'el dado'}: la CON se suma sola. Valor fijo si no tiras: ${help.fixed}${niveles > 1 ? ' por nivel' : ''}. Si una dote suma PG por nivel, agrégalo aparte.</span>`;
   }
 
@@ -10239,9 +10289,10 @@ const App = (() => {
     const newLevel = parseInt(document.getElementById('luNewLevel').value) || _char.nivel + 1;
     _renderHPGainHelp();
     const hpGained = _luHPTotal().total;
-    const newProf = Characters.calcProfBonus(newLevel);
-    const oldProf = Characters.calcProfBonus(_char.nivel);
-    const newCD = _char.spellcastingStat ? Characters.calcCD({ ..._char, nivel: newLevel }) : null;
+    const otras = Characters.nivelTotal(_char) - _char.nivel; // niveles de las otras clases
+    const newProf = Characters.calcProfBonus(newLevel + otras);
+    const oldProf = Characters.calcProfBonus(Characters.nivelTotal(_char));
+    const newCD = _char.spellcastingStat ? Characters.calcCD({ ..._char, nivel: newLevel, classes: (_char.classes || []).map((x, i) => i ? x : { ...x, level: newLevel }) }) : null;
 
     // Calcular slots usando multiclase (actualizar nivel de clase principal)
     const previewClasses = (_char.classes && _char.classes.length
@@ -10271,7 +10322,7 @@ const App = (() => {
     // Snapshot ANTES de mutar: necesario para el diff numérico en Novedades.
     const beforeSnap = {
       level:      oldLevel,
-      prof:       Characters.calcProfBonus(oldLevel),
+      prof:       Characters.calcProfBonus(Characters.nivelTotal(_char)),
       cd:         _char.spellcastingStat ? Characters.calcCD(_char) : null,
       atk:        _char.spellcastingStat ? Characters.calcAtaqueBonus(_char) : null,
       slots:      Characters.calcMulticlassSlots(
@@ -10289,6 +10340,8 @@ const App = (() => {
     const _bAntes = _bestiaDe() ? _bestiaDe().calcMaxHP(getRangerLevel(_char)) : null;
 
     Characters.applyLevelUp(_char, newLevel, hpGained);
+    // Rasgos, recursos y conjuros de subclase del nivel nuevo, sin esperar a recargar
+    if (_char.id !== 'lursey-brumaclara') { _syncCharData(_char); _refreshCharFeatures(_char); }
 
     if (_bAntes != null && _char.companion.hp != null) {
       const _bDespues = _bestiaDe().calcMaxHP(getRangerLevel(_char));
@@ -10404,7 +10457,7 @@ const App = (() => {
 
       // ── Cambios numéricos generales ──
       const numRows = [];
-      const newProf = Characters.calcProfBonus(newLevel);
+      const newProf = Characters.calcProfBonus(Characters.nivelTotal(_char));
       if (newProf !== before.prof) numRows.push(row('Bonus de competencia', `+${before.prof} → +${newProf}`));
 
       if (_char.spellcastingStat) {

@@ -136,6 +136,7 @@ const Storage = (() => {
   ── */
   function _ensureChoicesFilled(char) {
     if (char.id === LURSEY_ID) return false; // Lursey tiene sus propios datos
+    if (char.eleccionesPorHacer) return false; // recién creado: elige al abrir la ficha
     if (typeof Characters === 'undefined') return false; // characters.js aún no cargado
 
     const nivel = char.nivel || 1;

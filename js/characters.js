@@ -85,9 +85,17 @@ const Characters = (() => {
 
   // Warlock (pact magic — solo slots de 1 tipo)
   const WARLOCK_SLOTS = {
-    1:[1],2:[2],3:[2],4:[2],5:[3],6:[3],7:[4],8:[4],9:[4],10:[4],
-    11:[4],12:[4],13:[4],14:[4],15:[4],16:[4],17:[4],18:[4],19:[4],20:[4]
+    1:[1],2:[2],3:[2],4:[2],5:[2],6:[2],7:[2],8:[2],9:[2],10:[2],
+    11:[3],12:[3],13:[3],14:[3],15:[3],16:[3],17:[4],18:[4],19:[4],20:[4]
   };
+
+  // Nivel de slot de Pact Magic según nivel de Brujo (PHB)
+  const WARLOCK_SLOT_LEVEL = {
+    1:1, 2:1, 3:2, 4:2, 5:3, 6:3, 7:4, 8:4, 9:5,
+    10:5, 11:5, 12:5, 13:5, 14:5, 15:5, 16:5, 17:5, 18:5, 19:5, 20:5
+  };
+  // Invocaciones conocidas por nivel de Brujo (PHB 2024)
+  const INVOCACIONES_BRUJO = [1,3,3,3,5,5,6,6,7,7,7,8,8,8,9,9,9,10,10,10];
 
   // ── Hechizos preparados por nivel (PHB 2024) ─────────────────────────────
   // En 2024 la columna "Spells Known" fue ELIMINADA: todas las clases mágicas
@@ -630,6 +638,31 @@ const Characters = (() => {
     return Math.floor((stat - 10) / 2);
   }
 
+  // Multiclase: `nivel` es el de la clase principal; competencia, PG y dados de golpe usan la suma.
+  function nivelTotal(char) {
+    const cl = char && Array.isArray(char.classes) ? char.classes : [];
+    return cl.length > 1 ? cl.reduce((t, x) => t + ((x && x.level) || 0), 0) : ((char && char.nivel) || 1);
+  }
+  /* Requisitos de multiclase (PHB 2024): 13+ en la característica principal de TODAS las clases,
+     la que ya tienes y la nueva. Cada lista interna es "una u otra"; entre listas, todas. */
+  const REQ_MULTICLASE = {
+    'Bárbaro': [['for']], 'Bardo': [['car']], 'Brujo': [['car']], 'Clérigo': [['sab']], 'Druida': [['sab']],
+    'Explorador': [['des'], ['sab']], 'Guerrero': [['for', 'des']], 'Hechicero': [['car']], 'Mago': [['int']],
+    'Monje': [['des'], ['sab']], 'Paladín': [['for'], ['car']], 'Pícaro': [['des']],
+  };
+  // Lo que falta para combinar esas clases: [] si se puede; si no, textos 'Monje: SAB 13 (tienes 12)'
+  function faltaParaMulticlase(stats, clases) {
+    if (clases.length < 2) return [];
+    const N = { for: 'FUE', des: 'DES', con: 'CON', int: 'INT', sab: 'SAB', car: 'CAR' }, v = k => (stats && stats[k]) || 0;
+    return clases.flatMap(cl => (REQ_MULTICLASE[cl] || []).filter(op => !op.some(k => v(k) >= 13))
+      .map(op => `${cl}: ${op.map(k => N[k]).join(' o ')} 13 (tienes ${op.map(v).join(' y ')})`));
+  }
+
+  // Las clases que no son la principal, con nivel
+  function clasesSecundarias(char) {
+    return (char && Array.isArray(char.classes) ? char.classes.slice(1) : []).filter(x => x && x.name && x.level > 0);
+  }
+
   function calcProfBonus(nivel) {
     const n = Math.max(1, Math.min(20, nivel));
     return PROF_BONUS[n - 1];
@@ -638,7 +671,7 @@ const Characters = (() => {
   function calcCD(char) {
     const bonus = ((char.bonuses && char.bonuses.cd) || 0) + bonoObjetos(char, 'cd');
     if (!char.spellcastingStat) return bonus ? 8 + bonus : null;
-    const prof  = calcProfBonus(char.nivel);
+    const prof  = calcProfBonus(nivelTotal(char));
     const mod   = calcMod(char.stats[char.spellcastingStat]);
     return 8 + prof + mod + bonus;
   }
@@ -646,7 +679,7 @@ const Characters = (() => {
   function calcAtaqueBonus(char) {
     const bonus = ((char.bonuses && char.bonuses.ataque) || 0) + bonoObjetos(char, 'spellAtk');
     if (!char.spellcastingStat) return bonus ? bonus : null;
-    const prof = calcProfBonus(char.nivel);
+    const prof = calcProfBonus(nivelTotal(char));
     const mod  = calcMod(char.stats[char.spellcastingStat]);
     return prof + mod + bonus;
   }
@@ -684,7 +717,7 @@ const Characters = (() => {
     return [
       { v: calcMod(char.stats.des), l: 'DES' },
       // Alert (2024): suma tu Bono de Competencia a la iniciativa
-      { v: tieneFeat(char, 'Alert') ? calcProfBonus(char.nivel) : 0, l: 'Alert' },
+      { v: tieneFeat(char, 'Alert') ? calcProfBonus(nivelTotal(char)) : 0, l: 'Alert' },
       { v: (char.bonuses && char.bonuses.init) || 0, l: 'Otros' },
     ];
   }
@@ -704,7 +737,7 @@ const Characters = (() => {
 
   function calcPercPasiva(char) {
     const mod  = calcMod(char.stats.sab);
-    const prof = calcProfBonus(char.nivel);
+    const prof = calcProfBonus(nivelTotal(char));
     const hasPercepcion = char.skillProfs && char.skillProfs.includes('percepcion');
     const hasExp        = char.skillExpertise && char.skillExpertise.includes('percepcion');
     return 10 + mod + (hasExp ? prof * 2 : hasPercepcion ? prof : 0);
@@ -714,7 +747,7 @@ const Characters = (() => {
     const skill = SKILLS_DEF.find(s => s.id === skillId);
     if (!skill) return 0;
     const mod  = calcMod(char.stats[skill.stat]);
-    const prof = calcProfBonus(char.nivel);
+    const prof = calcProfBonus(nivelTotal(char));
     const hasProf = char.skillProfs && char.skillProfs.includes(skillId);
     const hasExp  = char.skillExpertise && char.skillExpertise.includes(skillId);
     const bonusSkill = (char.bonuses && char.bonuses.skills && char.bonuses.skills[skillId]) || 0;
@@ -723,7 +756,7 @@ const Characters = (() => {
 
   function calcSave(char, statKey) {
     const mod  = calcMod(char.stats[statKey]);
-    const prof = calcProfBonus(char.nivel);
+    const prof = calcProfBonus(nivelTotal(char));
     const hasProf = (char.savingThrows && char.savingThrows.includes(statKey)) || _resilientStats(char).includes(statKey);
     const bonusGlobal = (char.bonuses && char.bonuses.savesAll) || 0;
     const bonusStat   = (char.bonuses && char.bonuses.saves && char.bonuses.saves[statKey]) || 0;
@@ -735,12 +768,12 @@ const Characters = (() => {
      Por nombre y no en cada conjuro: el mismo está en varias clases. 2024:
      SRD 5.2 cruzado con wikidot; los que no están en 2024, de su libro. */
   const COMPONENTES_CONJURO = {
-    V: "Aura of Life|Aura of Purity|Aura of Vitality|Banishing Smite|Blindness/Deafness|Blur|Branding Smite|Circle of Power|Command|" +
+    V: "Contact Other Plane|Teleport|Glibness|Power Word Stun|Power Word Kill|Time Stop|Wish|Aura of Life|Aura of Purity|Aura of Vitality|Banishing Smite|Blindness/Deafness|Blur|Branding Smite|Circle of Power|Command|" +
       "Crusader's Mantle|Destructive Wave|Dimension Door|Dissonant Whispers|Ensnaring Strike|Faerie Fire|Geas|Guardian of Faith|Hail of Thorns|" +
       "Healing Word|Hunter's Mark|Immolation|Knock|Mass Healing Word|Mind Sliver|Misty Step|Otto's Irresistible Dance|Prayer of Healing|Scatter|" +
       "Silvery Barbs|Sword Burst|Thaumaturgy|Thunder Step|Thunderous Smite|Vicious Mockery|Warding Wind|Word of Recall",
-    S: "Absorb Elements|Beast Sense|Catapult|Control Flames|Counterspell|Mental Prison|Mind Spike|Mislead|Shape Water|Thunderclap",
-    VS: "Ray of Enfeeblement|Phantom Steed|Vampiric Touch|Phantasmal Killer|Fabricate|Acid Splash|Alter Self|Animal Shapes|Animate Objects|Antilife Shell|Arcane Vigor|Arms of Hadar|Beacon of Hope|Bestow Curse|Blade Barrier|" +
+    S: "Demiplane|Absorb Elements|Beast Sense|Catapult|Control Flames|Counterspell|Mental Prison|Mind Spike|Mislead|Shape Water|Thunderclap",
+    VS: "Enthrall|Arcane Gate|Etherealness|Finger of Death|Prismatic Spray|Dominate Monster|Meteor Swarm|Weird|Ray of Enfeeblement|Phantom Steed|Vampiric Touch|Phantasmal Killer|Fabricate|Acid Splash|Alter Self|Animal Shapes|Animate Objects|Antilife Shell|Arcane Vigor|Arms of Hadar|Beacon of Hope|Bestow Curse|Blade Barrier|" +
       "Blade Ward|Blight|Blink|Burning Hands|Call Lightning|Calm Emotions|Cause Fear|Charm Monster|Charm Person|Chill Touch|Cloudkill|" +
       "Commune with Nature|Compulsion|Conjure Animals|Conjure Elemental|Conjure Fey|Conjure Minor Elementals|Conjure Woodland Beings|Contagion|" +
       "Create Bonfire|Create Food and Water|Crown of Madness|Cure Wounds|Daylight|Death Ward|Detect Evil and Good|Detect Magic|Disguise Self|" +
@@ -756,7 +789,7 @@ const Characters = (() => {
     VC: "Teleportation Circle|Darkness|Feather Fall|Light|Mass Suggestion|Suggestion|Tongues|Word of Radiance",
     SC: "Illusory Script|Booming Blade|Catnap|Friends|Green-Flame Blade|Hypnotic Pattern|Ice Knife|Message|Minor Illusion|Rime's Binding Ice|Steel Wind Strike|" +
       "True Strike",
-    VSC: "Find Familiar|Tenser's Floating Disk|Unseen Servant|Melf's Acid Arrow|Arcane Lock|Magic Mouth|Nystul's Magic Aura|Leomund's Tiny Hut|Summon Undead|Leomund's Secret Chest|Mordenkainen's Faithful Hound|Mordenkainen's Private Sanctum|Aganazzar's Scorcher|Aid|Alarm|Animal Friendship|Animal Messenger|Animate Dead|Antipathy/Sympathy|Arcane Eye|Augury|Awaken|Bane|Banishment|" +
+    VSC: "Summon Dragon|Armor of Agathys|Jallarzi's Storm of Radiance|Circle of Death|Otiluke's Freezing Sphere|Summon Fiend|Tasha's Bubbling Cauldron|Delayed Blast Fireball|Forcecage|Astral Projection|Gate|Imprisonment|True Polymorph|Find Familiar|Tenser's Floating Disk|Unseen Servant|Melf's Acid Arrow|Arcane Lock|Magic Mouth|Nystul's Magic Aura|Leomund's Tiny Hut|Summon Undead|Leomund's Secret Chest|Mordenkainen's Faithful Hound|Mordenkainen's Private Sanctum|Aganazzar's Scorcher|Aid|Alarm|Animal Friendship|Animal Messenger|Animate Dead|Antipathy/Sympathy|Arcane Eye|Augury|Awaken|Bane|Banishment|" +
       "Barkskin|Befuddlement|Bigby's Hand|Bless|Chain Lightning|Chromatic Orb|Clairvoyance|Cloud of Daggers|Color Spray|Commune|" +
       "Comprehend Languages|Cone of Cold|Confusion|Conjure Barrage|Conjure Volley|Continual Flame|Control Water|Control Weather|Cordon of Arrows|" +
       "Create Undead|Create or Destroy Water|Creation|Dancing Lights|Darkvision|Detect Poison and Disease|Detect Thoughts|Disintegrate|" +
@@ -832,6 +865,14 @@ const Characters = (() => {
     "Green-Flame Blade": ['arma cuerpo a cuerpo de 1+ SP'],
     "Fizban's Platinum Shield": ['escama de dragón bañada en platino de 500+ GP'],
     "Tasha's Otherworldly Guise": ['objeto con un símbolo de los Planos Exteriores de 500+ GP'],
+    "Circle of Death": ['polvo de perla negra de 500+ GP'],
+    "Summon Fiend": ['vial de sangre de 600+ GP'],
+    "Tasha's Bubbling Cauldron": ['cucharón dorado de 500+ GP'],
+    "Forcecage": ['polvo de rubí de 1.500+ GP', true],
+    "Astral Projection": ['por criatura: jacinto de 1.000+ GP y barra de plata de 100+ GP', true],
+    "Gate": ['diamante de 5.000+ GP'],
+    "Imprisonment": ['estatuilla del objetivo de 5.000+ GP'],
+    "Summon Dragon": ['objeto con un dragón grabado de 500+ GP'],
     "Shadow of Moil": ['ojo de no muerto dentro de una gema de 150+ GP'],
   };
   const _claveComp = n => String(n || '').toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -917,7 +958,8 @@ const Characters = (() => {
 
   function calcHPMaxSuggested(char) {
     const conMod = calcMod(char.stats.con);
-    return char.hitDie + (char.nivel - 1) * (Math.floor(char.hitDie / 2) + 1) + conMod * char.nivel;
+    const otras = clasesSecundarias(char).reduce((t, x) => t + x.level * (Math.floor(((CLASES_CONFIG[x.name] || {}).hitDie || 8) / 2) + 1), 0);
+    return char.hitDie + (char.nivel - 1) * (Math.floor(char.hitDie / 2) + 1) + otras + conMod * nivelTotal(char);
   }
 
   // Suma los value de un array de buffs [{id,label,stat,value,source}], filtrando por stat si se pasa.
@@ -994,6 +1036,7 @@ const Characters = (() => {
       if (char.clase === 'Bárbaro') return fin(P(10, 'Base').concat([{ v: desMod, l: 'DES' }, { v: conMod, l: 'CON' }]));
       if (char.clase === 'Monje') return fin(P(10, 'Base').concat([{ v: desMod, l: 'DES' }, { v: sabMod, l: 'SAB' }]));
     }
+    if (isUnarmored && esDraconico(char)) return fin(P(10, 'Base').concat([{ v: desMod, l: 'DES' }, { v: calcMod(char.stats.car), l: 'CAR' }]));
     // Sin armadura equipada la CA es 10 + DES: antes devolvía 10 pelado,
     // así que un Mago con DES 16 mostraba CA 10 en vez de 13.
     if (!armor) return fin(P(10, 'Base').concat([{ v: desMod, l: 'DES' }]));
@@ -1086,7 +1129,7 @@ const Characters = (() => {
       : 'for';
     const mod = calcMod(char.stats[statKey]);
     const sinCompetencia = competenteConArma(char, w) === false;
-    const prof = sinCompetencia ? 0 : calcProfBonus(char.nivel);
+    const prof = sinCompetencia ? 0 : calcProfBonus(nivelTotal(char));
 
     // El +1 de un arma mágica puede venir en `bonus` ("+1") o en `bonuses`;
     // si los dos dicen lo mismo es el mismo +1, no dos.
@@ -1125,7 +1168,7 @@ const Characters = (() => {
     }
     // Great Weapon Master (2024): con arma Pesada, al golpear como parte de la acción de Ataque, + BC al daño
     if (feats.has('great weapon master') && props.some(p => /^Heavy/i.test(p))) {
-      const pb = calcProfBonus(char.nivel);
+      const pb = calcProfBonus(nivelTotal(char));
       dañoFijo += pb; notas.push(`+${pb} Great Weapon Master (en la acción de Ataque)`); desgloseDaño.push({ v: pb, l: 'GWM' });
     }
     if (esDragonsWrath(w)) {
@@ -1242,6 +1285,20 @@ const Characters = (() => {
     const cfg = char && RAZAS_CONFIG[char.raza];
     return (cfg && cfg.hpPerLevel) || 0;
   }
+  // Draconic Resilience (Hechicero 2024): +3 PG al elegirla en nv3 y +1 por nivel de Hechicero.
+  // Los PG se suman al elegir la subclase (applySubclase) y en cada nivel que se sube.
+  const DRACONICO = 'Draconic Bloodline';
+  const esDraconico = char => char.subclase === DRACONICO || clasesSecundarias(char).some(x => x.subclass === DRACONICO);
+  function _pgDraconico(char, antes) {
+    const poner = esDraconico(char), tenia = !!antes;
+    if (poner === tenia || !char.hp) return;
+    const x = (char.classes || []).find(y => y && y.name === 'Hechicero');
+    const n = poner ? ((x && x.level) || char.nivel || 1) : (char._pgDraconico || 0);
+    if (!n) return;
+    char.hp.max = Math.max(1, char.hp.max + (poner ? n : -n));
+    char.hp.current = poner ? char.hp.current + n : Math.min(char.hp.current, char.hp.max);
+    char._pgDraconico = poner ? n : 0;
+  }
 
   // Ayuda para el input de "HP ganado" al subir de nivel: dado de golpe real,
   // modificador de CON, promedio fijo y mínimo. Retorna null si falta el dado.
@@ -1254,7 +1311,8 @@ const Characters = (() => {
     if (!hitDie) return null;
     const conMod = calcMod(char.stats.con);
     const fixed = Math.floor(hitDie / 2) + 1;
-    const raceBonus = getRaceHPPerLevel(char);
+    // Especie, y Draconic Resilience si la clase que sube es el Hechicero
+    const raceBonus = getRaceHPPerLevel(char) + (char.subclase === DRACONICO ? 1 : 0);
     return {
       hitDie,
       conMod,
@@ -1267,6 +1325,16 @@ const Characters = (() => {
   }
 
   // PG al subir hasta `nivel` con el valor fijo del dado (+ CON + especie por nivel).
+  // Igual para los niveles ganados en las otras clases (multiclase), con el dado de cada una
+  function pgFijosPorSubirOtras(char, antes) {
+    const con = calcMod(char.stats.con), raza = getRaceHPPerLevel(char);
+    return clasesSecundarias(char).reduce((t, x) => {
+      const sube = x.level - ((antes || []).find(y => y && y.name === x.name) || { level: 0 }).level;
+      const dado = (CLASES_CONFIG[x.name] || {}).hitDie || 8;
+      return t + Math.max(0, sube) * (Math.max(1, Math.floor(dado / 2) + 1 + con) + raza + (x.subclass === DRACONICO ? 1 : 0));
+    }, 0);
+  }
+
   function pgFijosPorSubir(char, nivel) {
     const h = getHPGainHelp(char);
     return h ? h.fixedTotal * Math.max(0, nivel - (char.nivel || 1)) : 0;
@@ -1280,7 +1348,11 @@ const Characters = (() => {
     const nivel = char.nivel || 1;
     // Primal Order Mago (Druida) da un truco extra.
     const extra = (char.choices || {})['primal-order'] === 'magician' ? 1 : 0;
-    return cfg.cantripsKnown[Math.min(nivel - 1, 19)] + extra;
+    const otras = clasesSecundarias(char).reduce((t, x) => {
+      const k = (CLASES_CONFIG[x.name] || {}).cantripsKnown;
+      return t + (k ? k[Math.min(x.level, 20) - 1] : 0);
+    }, 0);
+    return cfg.cantripsKnown[Math.min(nivel - 1, 19)] + extra + otras;
   }
 
   // true si la clase conoce conjuros (no los prepara)
@@ -2257,25 +2329,62 @@ const Characters = (() => {
         ...(nivel >= 19 ? [{ id:'fighter-asi-19', name:'Epic Boon', source:'Guerrero · Nivel 19', type:'passive', action:'Pasiva', range:'Personal', recharge:null, desc:'Ganas una dote de Don Épico (recomendada: Boon of Combat Prowess) u otra dote para la que califiques.', fullDesc:'Ganas una dote de Don Épico (Epic Boon) u otra dote a tu elección para la que cumplas los requisitos.\n\nRecomendada: Boon of Combat Prowess — +1 a una característica (máx. 30). Puntería sin par: cuando fallas una tirada de ataque, puedes impactar en su lugar; no puedes volver a usarlo hasta el inicio de tu próximo turno.' }] : []),
       ],
     },
+    // PHB 2024 (verificado con 5etools XPHB): Innate Sorcery en nv1, Metamagic en nv2, subclase en nv3.
     'Hechicero': {
       resources: (nivel) => [
-        { id:'sorcery-points', name:'Sorcery Points',
-          current: nivel, max: nivel, recharge:'long',
-          note:'Metamagic · Flexible Casting' }
+        { id:'innate-sorcery', name:'Innate Sorcery', current: 2, max: 2, recharge:'long', action:'Acción adicional',
+          desc:'1 minuto: +1 a la CD de tus conjuros de Hechicero y ventaja en sus tiradas de ataque.' },
+        ...(nivel >= 2 ? [{ id:'sorcery-points', name:'Sorcery Points', current: nivel, max: nivel, recharge:'long',
+          note:'Metamagic · crear espacios' }] : []),
+        ...(nivel >= 5 ? [{ id:'sorcerous-restoration', name:'Sorcerous Restoration', current: 1, max: 1, recharge:'long', action:'Descanso corto',
+          desc:`Al terminar un descanso corto recuperas hasta ${Math.floor(nivel / 2)} Puntos de hechicería.` }] : []),
       ],
       features: (nivel) => [
-        { id:'spellcasting-sorc', name:'Spellcasting (CAR)', source:'Hechicero · Nivel 1', type:'passive', action:'Varía', range:'Varía', recharge:null, desc:'Lanzas conjuros usando Carisma. Full caster.', fullDesc:'' },
-        { id:'sorc-subclass', name:'Sorcerous Origin (Subclase)', source:'Hechicero · Nivel 1', type:'passive', action:'Pasiva', range:'Personal', recharge:null, desc:'Eliges tu origen mágico que define tus poderes.', fullDesc:'' },
-        ...(nivel >= 2 ? [{ id:'font-of-magic', name:'Font of Magic', source:'Hechicero · Nivel 2', type:'passive', action:'Pasiva', range:'Personal', recharge:null, desc:`${nivel} Sorcery Points. Convertís slots ↔ Sorcery Points. Base para Metamagic.`, fullDesc:'' }] : []),
-        ...(nivel >= 3 ? [{ id:'metamagic', name:'Metamagic (×2 opciones)', source:'Hechicero · Nivel 3', type:'passive', action:'Varía', range:'Varía', recharge:null, desc:'Eliges 2 opciones de Metamagic para modificar tus conjuros.', fullDesc:'' }] : []),
-        ...(nivel >= 4 ? [{ id:'sorc-asi-4', name:'Ability Score Improvement', source:'Hechicero · Nivel 4', type:'passive', action:'Pasiva', range:'Personal', recharge:null, desc:'+2 a un stat o +1 a dos stats.', fullDesc:'' }] : []),
-        ...(nivel >= 5 ? [{ id:'sorc-innate-magic', name:'Sorcerous Restoration', source:'Hechicero · Nivel 5', type:'active', action:'Ninguna', range:'Personal', recharge:'short', desc:'Recuperas 4 Sorcery Points en Short Rest (1/día).', fullDesc:'' }] : []),
-        ...(nivel >= 7 ? [{ id:'sorc-asi-7', name:'Ability Score Improvement', source:'Hechicero · Nivel 7', type:'passive', action:'Pasiva', range:'Personal', recharge:null, desc:'+2 a un stat o +1 a dos stats.', fullDesc:'' }] : []),
-        ...(nivel >= 10 ? [{ id:'sorc-metamagic-extra-10', name:'Metamagic (+2 opciones)', source:'Hechicero · Nivel 10', type:'passive', action:'Pasiva', range:'Personal', recharge:null, desc:'Aprendes 2 opciones adicionales de Metamagic (total 4).', fullDesc:'' }] : []),
-        ...(nivel >= 11 ? [{ id:'sorc-asi-11', name:'Ability Score Improvement', source:'Hechicero · Nivel 11', type:'passive', action:'Pasiva', range:'Personal', recharge:null, desc:'+2 a un stat o +1 a dos stats.', fullDesc:'' }] : []),
-        ...(nivel >= 17 ? [{ id:'sorc-metamagic-extra-17', name:'Metamagic (+2 opciones)', source:'Hechicero · Nivel 17', type:'passive', action:'Pasiva', range:'Personal', recharge:null, desc:'Aprendes 2 opciones adicionales de Metamagic (total 6).', fullDesc:'' }] : []),
-        ...(nivel >= 19 ? [{ id:'sorc-asi-19', name:'Epic Boon', source:'Hechicero · Nivel 19', type:'passive', action:'Pasiva', range:'Personal', recharge:null, desc:'Ganas un Epic Boon feat.', fullDesc:'' }] : []),
-        ...(nivel >= 20 ? [{ id:'arcane-apotheosis', name:'Arcane Apotheosis', source:'Hechicero · Nivel 20', type:'passive', action:'Pasiva', range:'Personal', recharge:null, desc:'Una vez por turno puedes usar Metamagic sin gastar Sorcery Points.', fullDesc:'' }] : []),
+        { id:'spellcasting-sorc', name:'Spellcasting (CAR)', source:'Hechicero · Nivel 1', type:'passive', action:'Pasiva', range:'Personal', recharge:null,
+          desc:'Lanzas conjuros de Hechicero con Carisma. Lanzador completo: recuperas los espacios con un descanso largo.',
+          fullDesc:'Característica: Carisma. Foco: un foco arcano.\n\n• Trucos: 4 (5 en nivel 4, 6 en nivel 10). Al subir de nivel puedes cambiar uno.\n• Conjuros preparados: según la tabla (2 en nivel 1, 4 en nivel 2, 6 en nivel 3…). Al subir de nivel puedes cambiar uno.' },
+        { id:'innate-sorcery', name:'Innate Sorcery', source:'Hechicero · Nivel 1', type:'active', action:'Acción adicional', range:'Personal', recharge:'long',
+          desc:'Acción adicional, 1 minuto: +1 a la CD de tus conjuros de Hechicero y ventaja en sus tiradas de ataque. 2 usos por descanso largo.',
+          fullDesc:'Como Acción adicional liberas tu magia durante 1 minuto:\n\n• La CD de salvación de tus conjuros de Hechicero sube en 1.\n• Tienes ventaja en las tiradas de ataque de los conjuros de Hechicero que lances.\n\nUsos: 2; los recuperas todos con un descanso largo.\n\nEn multiclase no afecta a los conjuros de otras clases.' },
+        ...(nivel >= 2 ? [{ id:'font-of-magic', name:'Font of Magic', source:'Hechicero · Nivel 2', type:'passive', action:'Pasiva', range:'Personal', recharge:null,
+          desc:'Puntos de hechicería = tu nivel de Hechicero. Conviertes espacios en puntos (sin acción) y puntos en espacios (Acción adicional).',
+          fullDesc:'Tienes tantos Puntos de hechicería como tu nivel de Hechicero; los recuperas con un descanso largo.\n\n• Espacio a puntos: gastas un espacio y ganas puntos iguales a su nivel. Sin acción.\n• Puntos a espacio (Acción adicional): nivel 1 = 2 puntos (Hechicero 2), nivel 2 = 3 (Hechicero 3), nivel 3 = 5 (Hechicero 5), nivel 4 = 6 (Hechicero 7), nivel 5 = 7 (Hechicero 9). El espacio creado desaparece al terminar un descanso largo.\n\nNunca puedes tener más puntos que tu máximo.' }] : []),
+        ...(nivel >= 2 ? [{ id:'metamagic', name:'Metamagic (2 opciones)', source:'Hechicero · Nivel 2', type:'passive', action:'Varía', range:'Varía', recharge:null,
+          desc:'Eliges 2 opciones de Metamagia para modificar tus conjuros. Una por conjuro, salvo que la opción diga otra cosa.',
+          fullDesc:'Conoces 2 opciones de Metamagia; ganas 2 más en nivel 10 y otras 2 en nivel 17. Gastas los Puntos de hechicería que indica cada una.\n\nSolo una opción por conjuro, salvo Empowered Spell y Seeking Spell. Al subir de nivel de Hechicero puedes cambiar una.' }] : []),
+        ...(nivel >= 3 ? [{ id:'sorc-subclass', name:'Sorcerer Subclass (Subclase)', source:'Hechicero · Nivel 3', type:'passive', action:'Pasiva', range:'Personal', recharge:null,
+          desc:'Eliges tu subclase de Hechicero. Da rasgos en niveles 3, 6, 14 y 18.',
+          fullDesc:'' }] : []),
+        ...(nivel >= 4 ? [{ id:'sorc-asi-4', name:'Ability Score Improvement', source:'Hechicero · Nivel 4', type:'passive', action:'Pasiva', range:'Personal', recharge:null,
+          desc:'Ganas la dote Ability Score Improvement (+2 a una característica o +1 a dos, máx. 20) u otra dote para la que califiques.',
+          fullDesc:'' }] : []),
+        ...(nivel >= 5 ? [{ id:'sorcerous-restoration', name:'Sorcerous Restoration', source:'Hechicero · Nivel 5', type:'active', action:'Descanso corto', range:'Personal', recharge:'long',
+          desc:'Al terminar un descanso corto recuperas Puntos de hechicería hasta la mitad de tu nivel de Hechicero (hacia abajo). 1 vez por descanso largo.',
+          fullDesc:'' }] : []),
+        ...(nivel >= 7 ? [{ id:'sorcery-incarnate', name:'Sorcery Incarnate', source:'Hechicero · Nivel 7', type:'passive', action:'Pasiva', range:'Personal', recharge:null,
+          desc:'Sin usos de Innate Sorcery, puedes activarla gastando 2 Puntos de hechicería. Mientras está activa, hasta 2 opciones de Metamagia por conjuro.',
+          fullDesc:'' }] : []),
+        ...(nivel >= 8 ? [{ id:'sorc-asi-8', name:'Ability Score Improvement', source:'Hechicero · Nivel 8', type:'passive', action:'Pasiva', range:'Personal', recharge:null,
+          desc:'Ganas la dote Ability Score Improvement (+2 a una característica o +1 a dos, máx. 20) u otra dote para la que califiques.',
+          fullDesc:'' }] : []),
+        ...(nivel >= 10 ? [{ id:'sorc-metamagic-extra-10', name:'Metamagic (+2 opciones)', source:'Hechicero · Nivel 10', type:'passive', action:'Pasiva', range:'Personal', recharge:null,
+          desc:'Aprendes 2 opciones más de Metamagia (4 en total).',
+          fullDesc:'' }] : []),
+        ...(nivel >= 12 ? [{ id:'sorc-asi-12', name:'Ability Score Improvement', source:'Hechicero · Nivel 12', type:'passive', action:'Pasiva', range:'Personal', recharge:null,
+          desc:'Ganas la dote Ability Score Improvement (+2 a una característica o +1 a dos, máx. 20) u otra dote para la que califiques.',
+          fullDesc:'' }] : []),
+        ...(nivel >= 16 ? [{ id:'sorc-asi-16', name:'Ability Score Improvement', source:'Hechicero · Nivel 16', type:'passive', action:'Pasiva', range:'Personal', recharge:null,
+          desc:'Ganas la dote Ability Score Improvement (+2 a una característica o +1 a dos, máx. 20) u otra dote para la que califiques.',
+          fullDesc:'' }] : []),
+        ...(nivel >= 17 ? [{ id:'sorc-metamagic-extra-17', name:'Metamagic (+2 opciones)', source:'Hechicero · Nivel 17', type:'passive', action:'Pasiva', range:'Personal', recharge:null,
+          desc:'Aprendes 2 opciones más de Metamagia (6 en total).',
+          fullDesc:'' }] : []),
+        ...(nivel >= 19 ? [{ id:'sorc-asi-19', name:'Epic Boon', source:'Hechicero · Nivel 19', type:'passive', action:'Pasiva', range:'Personal', recharge:null,
+          desc:'Ganas un don épico u otra dote para la que califiques. Recomendado: Boon of Dimensional Travel.',
+          fullDesc:'' }] : []),
+        ...(nivel >= 20 ? [{ id:'arcane-apotheosis', name:'Arcane Apotheosis', source:'Hechicero · Nivel 20', type:'passive', action:'Pasiva', range:'Personal', recharge:null,
+          desc:'Con Innate Sorcery activa, una opción de Metamagia en cada uno de tus turnos no gasta Puntos de hechicería.',
+          fullDesc:'' }] : []),
       ],
     },
     'Mago': {
@@ -2423,34 +2532,63 @@ const Characters = (() => {
         ...(nivel >= 19 ? [{ id:'rogue-asi-19', name:'Epic Boon', source:'Pícaro · Nivel 19', type:'passive', action:'Pasiva', range:'Personal', recharge:null, desc:'Ganas una dote de Epic Boon (se recomienda Boon of the Night Spirit) u otra dote para la que califiques.', fullDesc:'' }] : []),
       ],
     },
+    // PHB 2024 (verificado con 5etools XPHB). Los espacios de pacto viven en spellSlots, no como recurso aparte.
     'Brujo': {
-      resources: (nivel) => {
-        const wSlots = WARLOCK_SLOTS[nivel] || [2];
-        const maxSlots = wSlots[0] || 2;
-        return [
-          { id:'pact-slots', name:'Pact Magic Slots',
-            current: maxSlots, max: maxSlots,
-            recharge:'short', note:`Slot nivel ${nivel>=9?5:nivel>=7?4:nivel>=5?3:nivel>=3?2:1} · Short/Long rest` },
-          { id:'eldritch-invocations', name:'Eldritch Invocations', current: 0, max: 0,
-            recharge:'never', note:'Poderes especiales de Pact' },
-        ];
-      },
+      resources: (nivel) => [
+        ...(nivel >= 2 ? [{ id:'magical-cunning', name:'Magical Cunning', current: 1, max: 1, recharge:'long', action:'1 minuto',
+          desc:`Recuperas ${nivel >= 20 ? 'todos tus' : `hasta ${Math.ceil(WARLOCK_SLOTS[nivel][0] / 2)}`} espacios de Pact Magic gastados.` }] : []),
+        ...(nivel >= 9 ? [{ id:'contact-patron', name:'Contact Patron', current: 1, max: 1, recharge:'long', action:'1 minuto',
+          desc:'Contact Other Plane sin gastar espacio; superas la salvación automáticamente.' }] : []),
+        ...[[11, 6], [13, 7], [15, 8], [17, 9]].filter(([n]) => nivel >= n).map(([, l]) => (
+          { id:`mystic-arcanum-${l}`, name:`Mystic Arcanum (nivel ${l})`, current: 1, max: 1, recharge:'long', action:'Varía',
+            desc:`Tu conjuro de nivel ${l} elegido, sin gastar espacio.` })),
+      ],
       features: (nivel) => [
-        { id:'otherworldly-patron', name:'Otherworldly Patron (Subclase)', source:'Brujo · Nivel 1', type:'passive', action:'Pasiva', range:'Personal', recharge:null, desc:'Eliges tu Patrón que otorga poderes y conjuros adicionales.', fullDesc:'' },
-        { id:'pact-magic', name:`Pact Magic (nv${nivel>=9?5:nivel>=7?4:nivel>=5?3:nivel>=3?2:1} slot)`, source:'Brujo · Nivel 1', type:'passive', action:'Varía', range:'Varía', recharge:'short', desc:`Lanzas conjuros con slots de nivel ${nivel>=9?5:nivel>=7?4:nivel>=5?3:nivel>=3?2:1} que recargan en Short/Long Rest.`, fullDesc:'' },
-        ...(nivel >= 2 ? [{ id:'eldritch-invocations', name:`Eldritch Invocations (${nivel>=17?8:nivel>=15?7:nivel>=12?6:nivel>=9?5:nivel>=7?4:nivel>=5?3:nivel>=3?2:2} opciones)`, source:'Brujo · Nivel 2', type:'passive', action:'Pasiva', range:'Varía', recharge:null, desc:'Poderes especiales que modifican Eldritch Blast u otorgan habilidades únicas.', fullDesc:'' }] : []),
-        ...(nivel >= 3 ? [{ id:'pact-boon', name:'Pact Boon', source:'Brujo · Nivel 3', type:'passive', action:'Pasiva', range:'Personal', recharge:null, desc:'Pact of the Blade (arma mágica), Chain (familiar especial) o Tome (libro de conjuros extra).', fullDesc:'' }] : []),
-        ...(nivel >= 4 ? [{ id:'warlock-asi-4', name:'Ability Score Improvement', source:'Brujo · Nivel 4', type:'passive', action:'Pasiva', range:'Personal', recharge:null, desc:'+2 a un stat o +1 a dos stats.', fullDesc:'' }] : []),
-        ...(nivel >= 5 ? [{ id:'warlock-slots-3', name:'Pact Magic mejora (nv3 slots)', source:'Brujo · Nivel 5', type:'passive', action:'Pasiva', range:'Personal', recharge:null, desc:'Los slots de Pact Magic suben al nivel 3.', fullDesc:'' }] : []),
-        ...(nivel >= 8 ? [{ id:'warlock-asi-8', name:'Ability Score Improvement', source:'Brujo · Nivel 8', type:'passive', action:'Pasiva', range:'Personal', recharge:null, desc:'+2 a un stat o +1 a dos stats.', fullDesc:'' }] : []),
-        ...(nivel >= 11 ? [{ id:'mystic-arcanum-6', name:'Mystic Arcanum (nv6)', source:'Brujo · Nivel 11', type:'active', action:'Ninguna', range:'Varía', recharge:'long', desc:'Lanzas un conjuro de nivel 6 sin gastar slot (1 vez/Long Rest).', fullDesc:'' }] : []),
-        ...(nivel >= 12 ? [{ id:'warlock-asi-12', name:'Ability Score Improvement', source:'Brujo · Nivel 12', type:'passive', action:'Pasiva', range:'Personal', recharge:null, desc:'+2 a un stat o +1 a dos stats.', fullDesc:'' }] : []),
-        ...(nivel >= 13 ? [{ id:'mystic-arcanum-7', name:'Mystic Arcanum (nv7)', source:'Brujo · Nivel 13', type:'active', action:'Ninguna', range:'Varía', recharge:'long', desc:'Lanzas un conjuro de nivel 7 sin gastar slot (1 vez/Long Rest).', fullDesc:'' }] : []),
-        ...(nivel >= 15 ? [{ id:'mystic-arcanum-8', name:'Mystic Arcanum (nv8)', source:'Brujo · Nivel 15', type:'active', action:'Ninguna', range:'Varía', recharge:'long', desc:'Lanzas un conjuro de nivel 8 sin gastar slot (1 vez/Long Rest).', fullDesc:'' }] : []),
-        ...(nivel >= 16 ? [{ id:'warlock-asi-16', name:'Ability Score Improvement', source:'Brujo · Nivel 16', type:'passive', action:'Pasiva', range:'Personal', recharge:null, desc:'+2 a un stat o +1 a dos stats.', fullDesc:'' }] : []),
-        ...(nivel >= 17 ? [{ id:'mystic-arcanum-9', name:'Mystic Arcanum (nv9)', source:'Brujo · Nivel 17', type:'active', action:'Ninguna', range:'Varía', recharge:'long', desc:'Lanzas un conjuro de nivel 9 sin gastar slot (1 vez/Long Rest).', fullDesc:'' }] : []),
-        ...(nivel >= 19 ? [{ id:'warlock-asi-19', name:'Epic Boon', source:'Brujo · Nivel 19', type:'passive', action:'Pasiva', range:'Personal', recharge:null, desc:'Ganas un Epic Boon feat.', fullDesc:'' }] : []),
-        ...(nivel >= 20 ? [{ id:'eldritch-master', name:'Eldritch Master', source:'Brujo · Nivel 20', type:'active', action:'1 minuto', range:'Personal', recharge:'long', desc:'1 vez/Long Rest puedes pasar 1 minuto rogándole a tu Patrón para recuperar todos los Pact Magic slots.', fullDesc:'' }] : []),
+        { id:'pact-magic', name:`Pact Magic (${WARLOCK_SLOTS[nivel][0]} de nivel ${WARLOCK_SLOT_LEVEL[nivel]})`, source:'Brujo · Nivel 1', type:'passive', action:'Varía', range:'Varía', recharge:'short',
+          desc:`${WARLOCK_SLOTS[nivel][0]} espacio${WARLOCK_SLOTS[nivel][0] > 1 ? 's' : ''} de nivel ${WARLOCK_SLOT_LEVEL[nivel]}: los recuperas con un descanso corto o largo.`,
+          fullDesc:'Característica: Carisma. Todos tus espacios de Pact Magic son del mismo nivel y vuelven con un descanso corto o largo.\n\n• Trucos: 2 (3 en nivel 4, 4 en nivel 10). Al subir de nivel puedes cambiar uno.\n• Conjuros preparados: según la tabla. Al subir de nivel puedes cambiar uno.\n\nMulticlase: puedes usar estos espacios para los conjuros de tus otras clases, y los de tus otras clases para los de Brujo.' },
+        { id:'eldritch-invocations', name:`Eldritch Invocations (${INVOCACIONES_BRUJO[nivel - 1]})`, source:'Brujo · Nivel 1', type:'passive', action:'Pasiva', range:'Varía', recharge:null,
+          desc:`Conoces ${INVOCACIONES_BRUJO[nivel - 1]} invocación${INVOCACIONES_BRUJO[nivel - 1] > 1 ? 'es' : ''}. Los pactos (Blade, Chain, Tome) son invocaciones y se pueden elegir desde nivel 1.`,
+          fullDesc:'Las invocaciones con requisito de nivel usan tu nivel de Brujo. Al subir de nivel de Brujo puedes cambiar una, salvo que sea requisito de otra que tengas.' },
+        ...(nivel >= 2 ? [{ id:'magical-cunning', name:'Magical Cunning', source:'Brujo · Nivel 2', type:'active', action:'1 minuto', range:'Personal', recharge:'long',
+          desc:'Rito de 1 minuto: recuperas espacios de Pact Magic gastados, hasta la mitad de tu máximo (hacia arriba). 1 vez por descanso largo.',
+          fullDesc:'' }] : []),
+        ...(nivel >= 3 ? [{ id:'otherworldly-patron', name:'Warlock Subclass (Subclase)', source:'Brujo · Nivel 3', type:'passive', action:'Pasiva', range:'Personal', recharge:null,
+          desc:'Eliges tu patrón. Da rasgos en niveles 3, 6, 10 y 14.',
+          fullDesc:'' }] : []),
+        ...(nivel >= 4 ? [{ id:'warlock-asi-4', name:'Ability Score Improvement', source:'Brujo · Nivel 4', type:'passive', action:'Pasiva', range:'Personal', recharge:null,
+          desc:'Ganas la dote Ability Score Improvement (+2 a una característica o +1 a dos, máx. 20) u otra dote para la que califiques.',
+          fullDesc:'' }] : []),
+        ...(nivel >= 8 ? [{ id:'warlock-asi-8', name:'Ability Score Improvement', source:'Brujo · Nivel 8', type:'passive', action:'Pasiva', range:'Personal', recharge:null,
+          desc:'Ganas la dote Ability Score Improvement (+2 a una característica o +1 a dos, máx. 20) u otra dote para la que califiques.',
+          fullDesc:'' }] : []),
+        ...(nivel >= 9 ? [{ id:'contact-patron', name:'Contact Patron', source:'Brujo · Nivel 9', type:'active', action:'1 minuto', range:'Personal', recharge:'long',
+          desc:'Contact Other Plane siempre preparado. Lo lanzas sin espacio para hablar con tu patrón y superas la salvación. 1 vez por descanso largo.',
+          fullDesc:'' }] : []),
+        ...(nivel >= 11 ? [{ id:'mystic-arcanum-6', name:'Mystic Arcanum (nivel 6)', source:'Brujo · Nivel 11', type:'active', action:'Varía', range:'Varía', recharge:'long',
+          desc:'Eliges un conjuro de Brujo de nivel 6 y lo lanzas sin gastar espacio 1 vez por descanso largo.',
+          fullDesc:'' }] : []),
+        ...(nivel >= 12 ? [{ id:'warlock-asi-12', name:'Ability Score Improvement', source:'Brujo · Nivel 12', type:'passive', action:'Pasiva', range:'Personal', recharge:null,
+          desc:'Ganas la dote Ability Score Improvement (+2 a una característica o +1 a dos, máx. 20) u otra dote para la que califiques.',
+          fullDesc:'' }] : []),
+        ...(nivel >= 13 ? [{ id:'mystic-arcanum-7', name:'Mystic Arcanum (nivel 7)', source:'Brujo · Nivel 13', type:'active', action:'Varía', range:'Varía', recharge:'long',
+          desc:'Eliges un conjuro de Brujo de nivel 7 y lo lanzas sin gastar espacio 1 vez por descanso largo.',
+          fullDesc:'' }] : []),
+        ...(nivel >= 15 ? [{ id:'mystic-arcanum-8', name:'Mystic Arcanum (nivel 8)', source:'Brujo · Nivel 15', type:'active', action:'Varía', range:'Varía', recharge:'long',
+          desc:'Eliges un conjuro de Brujo de nivel 8 y lo lanzas sin gastar espacio 1 vez por descanso largo.',
+          fullDesc:'' }] : []),
+        ...(nivel >= 16 ? [{ id:'warlock-asi-16', name:'Ability Score Improvement', source:'Brujo · Nivel 16', type:'passive', action:'Pasiva', range:'Personal', recharge:null,
+          desc:'Ganas la dote Ability Score Improvement (+2 a una característica o +1 a dos, máx. 20) u otra dote para la que califiques.',
+          fullDesc:'' }] : []),
+        ...(nivel >= 17 ? [{ id:'mystic-arcanum-9', name:'Mystic Arcanum (nivel 9)', source:'Brujo · Nivel 17', type:'active', action:'Varía', range:'Varía', recharge:'long',
+          desc:'Eliges un conjuro de Brujo de nivel 9 y lo lanzas sin gastar espacio 1 vez por descanso largo.',
+          fullDesc:'' }] : []),
+        ...(nivel >= 19 ? [{ id:'warlock-asi-19', name:'Epic Boon', source:'Brujo · Nivel 19', type:'passive', action:'Pasiva', range:'Personal', recharge:null,
+          desc:'Ganas un don épico u otra dote para la que califiques. Recomendado: Boon of Fate.',
+          fullDesc:'' }] : []),
+        ...(nivel >= 20 ? [{ id:'eldritch-master', name:'Eldritch Master', source:'Brujo · Nivel 20', type:'passive', action:'Pasiva', range:'Personal', recharge:null,
+          desc:'Magical Cunning recupera todos tus espacios de Pact Magic gastados.',
+          fullDesc:'' }] : []),
       ],
     },
   };
@@ -2721,6 +2859,15 @@ const Characters = (() => {
     }
     return null;
   }
+
+  // Conjuros siempre preparados de una subclase según la tabla { nivel: [nombres] }
+  function _siemprePreparados(prefijo, nivel, tabla) {
+    return Object.entries(tabla).filter(([n]) => nivel >= +n).flatMap(([, l]) => l).map(n => {
+      const sp = buscarConjuroPorNombre(n) || CONJUROS_2024.find(x => x.name === n);
+      return sp && { ...sp, id: prefijo + n.toLowerCase().replace(/[^a-z]+/g, '-'), name: n + ' ✦', ...(sp.level ? { domain: true } : { cantrip_subclass: true }) };
+    }).filter(Boolean);
+  }
+  const _modCarMin1 = c => Math.max(1, calcMod((c && c.stats && c.stats.car) || 10));
 
   const SUBCLASES_CONFIG = {
 
@@ -4274,55 +4421,44 @@ const Characters = (() => {
     // ── HECHICERO ─────────────────────────────────────────────────────────────
     'Draconic Bloodline': {
       clase: 'Hechicero',
-      resources: () => [],
+      prefijo: 'db-', prefijoConjuros: 'dr-', // edición 2024: el sync reemplaza lo guardado de 2014
+      subclassSpells: (nivel) => _siemprePreparados('dr-', nivel, { 3:['Alter Self', 'Chromatic Orb', 'Command', 'Dragon\'s Breath'], 5:['Fear', 'Fly'], 7:['Arcane Eye', 'Charm Monster'], 9:['Legend Lore', 'Summon Dragon'] }),
+      resources: (nivel, char) => [
+        ...(nivel >= 14 ? [{ id:'db-dragon-wings', name:'Dragon Wings', current:1, max:1, recharge:'long', action:'Acción adicional', desc:'Vuelas 18 m durante 1 hora. 3 Puntos de hechicería la recuperan.' }] : []),
+        ...(nivel >= 18 ? [{ id:'db-dragon-companion', name:'Dragon Companion', current:1, max:1, recharge:'long', action:'Acción', desc:'Summon Dragon sin espacio.' }] : []),
+      ],
       features: (nivel) => [
-        { id:'db-dragon-ancestor', name:'Dragon Ancestor',
-          source:'Draconic Bloodline · Nv1', type:'passive', action:'Pasiva', range:'Personal', recharge:null,
-          desc:'Eliges un tipo de dragón. Obtienes ventaja en checks de Persuasión con dragones de ese tipo.',
-          fullDesc:'A nivel 1 elige un tipo de dragón (fuego, frío, ácido, rayo, veneno, etc.). Hablas Dracónico. Tienes ventaja en checks de Carisma al interactuar con dragones de ese tipo.' },
-        { id:'db-draconic-resilience', name:'Draconic Resilience',
-          source:'Draconic Bloodline · Nv1', type:'passive', action:'Pasiva', range:'Personal', recharge:null,
-          desc:'HP máximo +1 por nivel. CA base 13 + DES mod cuando no llevas armadura.',
-          fullDesc:'La magia dracónica fluye por tu cuerpo. Tu HP máximo aumenta en 1 y sigue aumentando en 1 cada vez que subes un nivel. Además cuando no llevas armadura, tu CA es 13 + tu modificador de Destreza.' },
-        ...(nivel >= 6 ? [{ id:'db-elemental-affinity', name:'Elemental Affinity',
-          source:'Draconic Bloodline · Nv6', type:'passive', action:'Pasiva', range:'Personal', recharge:null,
-          desc:'Conjuros del tipo dracónico: +CAR mod al daño. Gasta 1 SP: resistencia a ese tipo 1 hora.',
-          fullDesc:'A nivel 6, cuando lanzas un conjuro que hace daño del tipo asociado a tu dragón ancestral, añades tu modificador de Carisma al daño. Además, puedes gastar 1 Sorcery Point para ganar resistencia a ese tipo de daño durante 1 hora.' }] : []),
-        ...(nivel >= 14 ? [{ id:'db-dragon-wings', name:'Dragon Wings',
-          source:'Draconic Bloodline · Nv14', type:'active', action:'Acción bonus', range:'Personal', recharge:null,
-          desc:'Acción bonus: sacas alas dracónicas. Velocidad de vuelo igual a tu velocidad normal.',
-          fullDesc:'A nivel 14, ganas la capacidad de hacer brotar alas de dragón de tu espalda. Como acción adicional, puedes hacer brotar las alas y ganar velocidad de vuelo igual a tu velocidad actual. Puedes retraerlas con otra acción adicional.' }] : []),
-        ...(nivel >= 18 ? [{ id:'db-draconic-presence', name:'Draconic Presence',
-          source:'Draconic Bloodline · Nv18', type:'active', action:'Acción', range:'18 m', recharge:'long',
-          desc:'6 SP: aura 18 m durante 1 min — criaturas Asustadas o Encantadas (save SAB negación).',
-          fullDesc:'A nivel 18, puedes canalizar la presencia aterradora de tu dragón ancestral. Como acción, gastas 5 Sorcery Points para envolver un aura de 18 metros. Durante 1 minuto, cada criatura hostil que inicie su turno en el aura debe superar un save de SAB o quedar Asustada (o Encantada, tú eliges) durante el turno.' }] : []),
+        ...(nivel >= 3 ? [{ id:'db-draconic-resilience', name:'Draconic Resilience', source:'Draconic Bloodline · Nivel 3', type:'passive', action:'Pasiva', range:'Personal', recharge:null,
+          desc:'+3 PG máximos en nivel 3 y +1 por cada nivel de Hechicero siguiente (la app los suma). Sin armadura tu CA es 10 + DES + CAR.', fullDesc:'' }] : []),
+        ...(nivel >= 3 ? [{ id:'db-draconic-spells', name:'Draconic Spells', source:'Draconic Bloodline · Nivel 3', type:'passive', action:'Pasiva', range:'Personal', recharge:null,
+          desc:'Conjuros siempre preparados que no cuentan para tu límite; se suman más en niveles 5, 7 y 9.', fullDesc:'' }] : []),
+        ...(nivel >= 6 ? [{ id:'db-elemental-affinity', name:'Elemental Affinity', source:'Draconic Bloodline · Nivel 6', type:'passive', action:'Pasiva', range:'Personal', recharge:null,
+          desc:'Eliges ácido, frío, fuego, relámpago o veneno: tienes resistencia y sumas CAR a una tirada de daño de tus conjuros de ese tipo.', fullDesc:'' }] : []),
+        ...(nivel >= 14 ? [{ id:'db-dragon-wings', name:'Dragon Wings', source:'Draconic Bloodline · Nivel 14', type:'active', action:'Acción adicional', range:'Personal', recharge:'long',
+          desc:'Alas durante 1 hora: vuelas 18 m. 1 vez por descanso largo; gastas 3 Puntos de hechicería para recuperarla.', fullDesc:'' }] : []),
+        ...(nivel >= 18 ? [{ id:'db-dragon-companion', name:'Dragon Companion', source:'Draconic Bloodline · Nivel 18', type:'active', action:'Acción', range:'18 m', recharge:'long',
+          desc:'Lanzas Summon Dragon sin material, y 1 vez por descanso largo sin espacio. Puedes hacer que no pida concentración: entonces dura 1 minuto.', fullDesc:'' }] : []),
       ],
     },
 
     'Wild Magic': {
       clase: 'Hechicero',
-      resources: () => [],
+      prefijo: 'wm-', prefijoConjuros: 'wm-', // edición 2024: el sync reemplaza lo guardado de 2014
+      resources: (nivel, char) => [
+        ...(nivel >= 3 ? [{ id:'wm-tides-of-chaos', name:'Tides of Chaos', current:1, max:1, recharge:'long', action:'Ninguna', desc:'Ventaja en una prueba de d20.' }] : []),
+        ...(nivel >= 18 ? [{ id:'wm-tamed-surge', name:'Tamed Surge', current:1, max:1, recharge:'long', action:'Ninguna', desc:'Eliges el efecto de la oleada.' }] : []),
+      ],
       features: (nivel) => [
-        { id:'wm-wild-magic-surge', name:'Wild Magic Surge',
-          source:'Wild Magic · Nv1', type:'passive', action:'Pasiva', range:'Personal', recharge:null,
-          desc:'Cuando lanzas un conjuro de nv1+, el DM puede pedir tirar d20. Con 1: tiras en la tabla de Wild Magic.',
-          fullDesc:'Tus conjuros pueden desencadenar oleadas de magia salvaje. Cuando lanzas un conjuro de nivel 1 o superior, el DM puede pedirte que tires un d20. Con un 1, ocurre un efecto aleatorio de la tabla de Oleada de Magia Salvaje.' },
-        { id:'wm-tides-of-chaos', name:'Tides of Chaos',
-          source:'Wild Magic · Nv1', type:'active', action:'Ninguna', range:'Personal', recharge:'long',
-          desc:'1/Long Rest: ganas ventaja en 1 tirada de ataque, check o save. El DM puede gatillar una Surge.',
-          fullDesc:'Puedes manipular las fuerzas del azar para ganar ventaja en una tirada de ataque, prueba de característica o tirada de salvación. Una vez que lo hagas, debes terminar un descanso largo para volver a hacerlo. Si lanzas un conjuro de nivel 1 o superior antes de recuperar Tides of Chaos, el DM puede pedirte tirar en la tabla de Oleada de Magia Salvaje.' },
-        ...(nivel >= 6 ? [{ id:'wm-bend-luck', name:'Bend Luck',
-          source:'Wild Magic · Nv6', type:'active', action:'Reacción (2 SP)', range:'18 m', recharge:null,
-          desc:'2 SP: como reacción, sumas o restas 1d4 a la tirada de ataque, check o save de otra criatura.',
-          fullDesc:'A nivel 6, tienes la capacidad de retorcer el destino usando tu magia salvaje. Cuando otra criatura visible hace una tirada de ataque, prueba de característica o tirada de salvación, puedes usar tu reacción y gastar 2 puntos de hechicería para tirar 1d4 y aplicar el número como bonificación o penalización a esa tirada.' }] : []),
-        ...(nivel >= 14 ? [{ id:'wm-controlled-chaos', name:'Controlled Chaos',
-          source:'Wild Magic · Nv14', type:'passive', action:'Pasiva', range:'Personal', recharge:null,
-          desc:'Cuando tiras en la tabla de Wild Magic Surge, puedes tirar dos veces y elegir el resultado.',
-          fullDesc:'A nivel 14, ganas un poco de control sobre las oleadas de magia salvaje. Cuando tiras en la tabla de Oleada de Magia Salvaje, puedes tirar el d100 dos veces y usar cualquiera de los dos resultados.' }] : []),
-        ...(nivel >= 18 ? [{ id:'wm-spell-bombardment', name:'Spell Bombardment',
-          source:'Wild Magic · Nv18', type:'passive', action:'Pasiva', range:'Personal', recharge:null,
-          desc:'1 vez por turno: cuando un dado de daño de conjuro saca el máximo, tiras un dado adicional.',
-          fullDesc:'A nivel 18 la energía de tus conjuros aumenta. Cuando tiras daño de un conjuro y obtienes el resultado más alto posible en un dado, elige uno de estos dados, tíralo de nuevo y suma el resultado al daño total del conjuro. Puedes usar esta habilidad una vez por turno.' }] : []),
+        ...(nivel >= 3 ? [{ id:'wm-wild-magic-surge', name:'Wild Magic Surge', source:'Wild Magic · Nivel 3', type:'passive', action:'Pasiva', range:'Personal', recharge:null,
+          desc:'Una vez por turno, tras lanzar un conjuro de Hechicero con un espacio, puedes tirar 1d20: con 20 tiras en la tabla de oleadas.', fullDesc:'' }] : []),
+        ...(nivel >= 3 ? [{ id:'wm-tides-of-chaos', name:'Tides of Chaos', source:'Wild Magic · Nivel 3', type:'active', action:'Ninguna', range:'Personal', recharge:'long',
+          desc:'Ventaja en una prueba de d20. La recuperas con un descanso largo o al lanzar un conjuro de Hechicero con espacio; en ese caso tiras en la tabla de oleadas.', fullDesc:'' }] : []),
+        ...(nivel >= 6 ? [{ id:'wm-bend-luck', name:'Bend Luck', source:'Wild Magic · Nivel 6', type:'active', action:'Reacción', range:'Visible', recharge:null,
+          desc:'1 Punto de hechicería: tras el d20 de otra criatura que ves, sumas o restas 1d4.', fullDesc:'' }] : []),
+        ...(nivel >= 14 ? [{ id:'wm-controlled-chaos', name:'Controlled Chaos', source:'Wild Magic · Nivel 14', type:'passive', action:'Pasiva', range:'Personal', recharge:null,
+          desc:'Al tirar en la tabla de oleadas tiras dos veces y eliges.', fullDesc:'' }] : []),
+        ...(nivel >= 18 ? [{ id:'wm-tamed-surge', name:'Tamed Surge', source:'Wild Magic · Nivel 18', type:'active', action:'Ninguna', range:'Personal', recharge:'long',
+          desc:'Tras lanzar un conjuro de Hechicero con espacio, eliges un efecto de la tabla (menos la última fila). 1 vez por descanso largo.', fullDesc:'' }] : []),
       ],
     },
 
@@ -4356,100 +4492,47 @@ const Characters = (() => {
     // ── HECHICERO: subclases con spells de subclase siempre preparados ────────
     'Aberrant Mind': {
       clase: 'Hechicero',
-      resources: () => [],
-      // subclassSpells: se añaden al personaje con subclass:true (siempre preparados, no ocupan cupo de conocidos)
-      subclassSpells: (nivel) => [
-        // Cantrips psiónicos (nivel 1+): minor illusion telepática + mind sliver
-        { id:'ab-mind-sliver',       name:'Mind Sliver ✦',       level:0, castTime:'Acción',       range:'18 m',     duration:'1 ronda', concentration:false, combat:true,  cantrip_subclass:true, desc:'Save INT · 1d6 psíquico · -1d4 en próx. save del objetivo. Cantrip psiónco gratis. (Tasha\'s)' },
-        { id:'ab-minor-illusion',    name:'Minor Illusion ✦',    level:0, castTime:'Acción',       range:'9 m',      duration:'1 min',   concentration:false, combat:false, cantrip_subclass:true, desc:'Sonido o imagen pequeña ilusoria. Cantrip psiónco gratis. (Tasha\'s)' },
-        // Psionic Spells siempre preparados por nivel (domain:true = nunca ocupan cupo de conocidos)
-        { id:'ab-arms-of-hadar',     name:'Arms of Hadar ✦',     level:1, castTime:'Acción',       range:'Uno mismo (3m)', duration:'Inst.', concentration:false, combat:true,  domain:true, desc:'Tentáculos en 3m radio · save FUE · 2d6 necrótico · niega reacciones hasta próx. turno. Siempre preparado.' },
-        { id:'ab-dissonant-whisp',   name:'Dissonant Whispers ✦',level:1, castTime:'Acción',       range:'18 m',     duration:'Inst.',   concentration:false, combat:true,  domain:true, desc:'Save SAB · 3d6 psíquico · huye con reacción. Siempre preparado.' },
-        ...(nivel >= 3 ? [
-        { id:'ab-calm-emotions',     name:'Calm Emotions ✦',     level:2, castTime:'Acción',       range:'18 m',     duration:'1 min',   concentration:true,  combat:false, domain:true, desc:'Esfera 4,5m · neutraliza Charmed/Frightened o suprime hostilidad (save CAR). Siempre preparado.' },
-        { id:'ab-detect-thoughts',   name:'Detect Thoughts ✦',   level:2, castTime:'Acción',       range:'Uno mismo',duration:'1 min',   concentration:true,  combat:false, domain:true, desc:'Lees pensamientos superficiales; profundos con save INT. Siempre preparado.' },
-        ] : []),
-        ...(nivel >= 5 ? [
-        { id:'ab-hunger-of-hadar',   name:'Hunger of Hadar ✦',   level:3, castTime:'Acción',       range:'45 m',     duration:'1 min',   concentration:true,  combat:true,  domain:true, desc:'Esfera 4,5m oscuridad · comienzo de turno 2d6 frío · fin de turno save DES o 2d6 ácido. Siempre preparado.' },
-        { id:'ab-sending',           name:'Sending ✦',            level:3, castTime:'Acción',       range:'Ilimitado',duration:'1 ronda', concentration:false, combat:false, domain:true, desc:'Envías mensaje de 25 palabras a cualquier criatura en cualquier plano. Siempre preparado.' },
-        ] : []),
-        ...(nivel >= 7 ? [
-        { id:'ab-evards-tentacles',  name:"Evard's Black Tentacles ✦", level:4, castTime:'Acción', range:'27 m',     duration:'1 min',   concentration:true,  combat:true,  domain:true, desc:'Área 6m cubo · save DES o atrapado + 3d6 contundente/turno. Siempre preparado.' },
-        { id:'ab-summon-aberration', name:'Summon Aberration ✦',  level:4, castTime:'Acción',       range:'27 m',     duration:'1 h',     concentration:true,  combat:true,  domain:true, desc:'Invoca criatura aberración (beholderkin, slaad, star spawn) para luchar por ti. Siempre preparado.' },
-        ] : []),
-        ...(nivel >= 9 ? [
-        { id:'ab-telekinesis',       name:'Telekinesis ✦',        level:5, castTime:'Acción',       range:'18 m',     duration:'10 min',  concentration:true,  combat:true,  domain:true, desc:'Mueve objetos/criaturas con la mente · criatura: save FUE o movida 9m. Siempre preparado.' },
-        { id:'ab-rarys-bond',        name:"Rary's Telepathic Bond ✦", level:5, castTime:'Acción',   range:'9 m',      duration:'1 h',     concentration:false, combat:false, domain:true, desc:'Hasta 8 criaturas se comunican telepáticamente sin importar idioma. SIN concentración. Siempre preparado.' },
-        ] : []),
+      prefijo: 'am-', prefijoConjuros: 'ab-', // edición 2024: el sync reemplaza lo guardado de 2014
+      subclassSpells: (nivel) => _siemprePreparados('ab-', nivel, { 3:['Mind Sliver', 'Arms of Hadar', 'Dissonant Whispers', 'Calm Emotions', 'Detect Thoughts'], 5:['Hunger of Hadar', 'Sending'], 7:['Evard\'s Black Tentacles', 'Summon Aberration'], 9:['Rary\'s Telepathic Bond', 'Telekinesis'] }),
+      resources: (nivel, char) => [
+        ...(nivel >= 18 ? [{ id:'am-warping-implosion', name:'Warping Implosion', current:1, max:1, recharge:'long', action:'Acción', desc:'Teletransporte y 3d10 de fuerza. 5 Puntos de hechicería la recuperan.' }] : []),
       ],
       features: (nivel) => [
-        { id:'am-psionic-spells', name:'Psionic Spells',
-          source:'Aberrant Mind · Nv1', type:'passive', action:'Pasiva', range:'Personal', recharge:null,
-          desc:'Ganas 2 cantrips psiónicos (Mind Sliver, Minor Illusion) y una lista de conjuros siempre preparados que escalan con tu nivel. No cuentan contra tu límite de conjuros conocidos.',
-          fullDesc:'A nivel 1 recibes los cantrips Mind Sliver y Minor Illusion de forma gratuita. Además, aprendes conjuros adicionales (Arms of Hadar, Dissonant Whispers a nv1; Calm Emotions, Detect Thoughts a nv3; Hunger of Hadar, Sending a nv5; Evard\'s Black Tentacles, Summon Aberration a nv7; Telekinesis, Rary\'s Telepathic Bond a nv9). Estos conjuros siempre están preparados y no cuentan contra tu número de conjuros conocidos. Si no son de Hechicero, igualmente puedes usarlos.' },
-        { id:'am-telepathic-speech', name:'Telepathic Speech',
-          source:'Aberrant Mind · Nv1', type:'active', action:'Bonus Action', range:'18 m', recharge:null,
-          desc:'Acción bonus: estableces comunicación telepática con una criatura visible (INT ≥ 1). Dura min(INT mod, 1) minutos. No requiere idioma compartido.',
-          fullDesc:'A nivel 1 puedes comunicarte telepáticamente con cualquier criatura que puedas ver a 18m con Inteligencia de al menos 1. La comunicación dura un número de minutos igual a tu modificador de Inteligencia (mínimo 1 minuto). No necesitas compartir idioma, pero la criatura debe ser capaz de entender al menos un idioma para que la comunicación sea significativa.' },
-        ...(nivel >= 6 ? [{ id:'am-revelation-in-flesh', name:'Revelation in the Flesh',
-          source:'Aberrant Mind · Nv6', type:'active', action:'Acción bonus (1 SP)', range:'Personal', recharge:null,
-          desc:'Gasta 1+ Sorcery Point: transformación aberrante 10 min. 1SP: acuático o terrestre sin daño por movimiento. 2SP: vuelo 9m. 3SP: transparente (invisible a magos). 4SP: tentáculos (alcance extra).',
-          fullDesc:'A nivel 6, puedes transformar tu cuerpo de formas aberrantes. Gastas 1 o más puntos de hechicería como acción adicional para ganar efectos durante 10 minutos: 1SP: adaptación acuática o movimiento sin restricciones. 2SP: vuelo 9m. 3SP: volverse transparente. 4SP: tentáculos con alcance extra.' }] : []),
-        ...(nivel >= 10 ? [{ id:'am-warping-implosion', name:'Warping Implosion',
-          source:'Aberrant Mind · Nv10', type:'active', action:'Acción (5 SP)', range:'27 m', recharge:'long',
-          desc:'5 SP: te teletransportas a espacio visible en 27m · todas las criaturas en 9m del origen: save FUE o 3d10 fuerza + atraídas 9m. 1/LR gratis, luego cuesta 5 SP.',
-          fullDesc:'A nivel 10 puedes usar tu acción para teleportarte a un espacio desocupado que puedas ver dentro de 27m. Inmediatamente, cada criatura dentro de 9m del espacio que dejaste debe hacer un save de FUE (CD = tu CD de conjuros) o recibir 3d10 de daño de fuerza y ser jalada hasta 9m hacia el espacio que acabas de dejar. Puedes usar esta capacidad una vez sin gastar puntos de hechicería. Luego debes gastar 5 puntos de hechicería para usarla.' }] : []),
-        ...(nivel >= 14 ? [{ id:'am-create-thrall', name:'Create Thrall',
-          source:'Aberrant Mind · Nv14', type:'active', action:'Acción', range:'Toque', recharge:null,
-          desc:'Toque en criatura incapacitada: queda bajo tu control telepático. Detectas su ubicación siempre, y puedes comunicarte con ella.',
-          fullDesc:'A nivel 14, cuando tocas a un humanoide incapacitado, puedes lanzar un hechizo psiónico sobre él. La criatura no está encantada, pero queda bajo tu influencia psiónica. Siempre sabes la localización del thrall y puedes comunicarte telepáticamente con él sin importar la distancia (incluso en otros planos). El efecto termina si usas esta habilidad en otra criatura.' }] : []),
+        ...(nivel >= 3 ? [{ id:'am-psionic-spells', name:'Psionic Spells', source:'Aberrant Mind · Nivel 3', type:'passive', action:'Pasiva', range:'Personal', recharge:null,
+          desc:'Mind Sliver y conjuros siempre preparados que no cuentan para tu límite; se suman más en niveles 5, 7 y 9.', fullDesc:'' }] : []),
+        ...(nivel >= 3 ? [{ id:'am-telepathic-speech', name:'Telepathic Speech', source:'Aberrant Mind · Nivel 3', type:'active', action:'Acción adicional', range:'9 m', recharge:null,
+          desc:'Telepatía con una criatura que ves durante tantos minutos como tu nivel de Hechicero, a 1,6 km × CAR (mín. 1). Necesitan un idioma en común.', fullDesc:'' }] : []),
+        ...(nivel >= 6 ? [{ id:'am-psionic-sorcery', name:'Psionic Sorcery', source:'Aberrant Mind · Nivel 6', type:'passive', action:'Pasiva', range:'Personal', recharge:null,
+          desc:'Lanzas tus Psionic Spells con Puntos de hechicería iguales a su nivel en vez de un espacio, sin V ni S, y sin M salvo costo o consumo.', fullDesc:'' }] : []),
+        ...(nivel >= 6 ? [{ id:'am-psychic-defenses', name:'Psychic Defenses', source:'Aberrant Mind · Nivel 6', type:'passive', action:'Pasiva', range:'Personal', recharge:null,
+          desc:'Resistencia al daño psíquico y ventaja contra ser Hechizado o Asustado.', fullDesc:'' }] : []),
+        ...(nivel >= 14 ? [{ id:'am-revelation-in-flesh', name:'Revelation in Flesh', source:'Aberrant Mind · Nivel 14', type:'active', action:'Acción adicional', range:'Personal', recharge:null,
+          desc:'10 minutos; un beneficio por Punto de hechicería: nadar al doble y respirar bajo el agua; volar a tu velocidad y levitar; ver lo invisible a 18 m; o pasar por huecos de 2,5 cm.', fullDesc:'' }] : []),
+        ...(nivel >= 18 ? [{ id:'am-warping-implosion', name:'Warping Implosion', source:'Aberrant Mind · Nivel 18', type:'active', action:'Acción', range:'36 m', recharge:'long',
+          desc:'Te teletransportas; criaturas a 9 m del lugar que dejaste: salvación de FUE, 3d10 de fuerza y las atrae, mitad con éxito. 1 vez por descanso largo o 5 Puntos de hechicería.', fullDesc:'' }] : []),
       ],
     },
 
     'Clockwork Soul': {
       clase: 'Hechicero',
-      resources: () => [],
-      subclassSpells: (nivel) => [
-        { id:'cs-alarm',             name:'Alarm ✦',               level:1, castTime:'1 min',        range:'27 m',     duration:'8 h',     concentration:false, combat:false, domain:true, desc:'Alerta cuando una criatura entra en el área protegida. Siempre preparado.' },
-        { id:'cs-protection-evil',   name:'Protection from Evil ✦', level:1, castTime:'Acción',      range:'Toque',    duration:'10 min',  concentration:true,  combat:true,  domain:true, desc:'Desventaja en ataques de seres supernaturales + inmunidad a encantamiento/miedo. Siempre preparado.' },
-        ...(nivel >= 3 ? [
-        { id:'cs-aid',               name:'Aid ✦',                  level:2, castTime:'Acción',      range:'9 m',      duration:'8 h',     concentration:false, combat:false, domain:true, desc:'Hasta 3 criaturas +5 HP máximos y actuales durante 8 h. Siempre preparado.' },
-        { id:'cs-lesser-restoration',name:'Lesser Restoration ✦',   level:2, castTime:'Acción',      range:'Toque',    duration:'Inst.',   concentration:false, combat:false, domain:true, desc:'Elimina una enfermedad o condición (cegado, ensordecido, paralizado, envenenado). Siempre preparado.' },
-        ] : []),
-        ...(nivel >= 5 ? [
-        { id:'cs-dispel-magic',      name:'Dispel Magic ✦',         level:3, castTime:'Acción',      range:'36 m',     duration:'Inst.',   concentration:false, combat:true,  domain:true, desc:'Termina conjuros en objetivo automáticamente si nv3 o menos. Siempre preparado.' },
-        { id:'cs-protection-energy', name:'Protection from Energy ✦', level:3, castTime:'Acción',    range:'Toque',    duration:'1 h',     concentration:true,  combat:true,  domain:true, desc:'Resistencia a 1 tipo de daño energético elemental durante 1h. Siempre preparado.' },
-        ] : []),
-        ...(nivel >= 7 ? [
-        { id:'cs-freedom-movement',  name:'Freedom of Movement ✦',  level:4, castTime:'Acción',      range:'Toque',    duration:'1 h',     concentration:false, combat:true,  domain:true, desc:'Inmune a terreno difícil mágico, parálisis, reducción de velocidad. Siempre preparado.' },
-        { id:'cs-summon-construct',  name:'Summon Construct ✦',      level:4, castTime:'Acción',      range:'27 m',     duration:'1 h',     concentration:true,  combat:true,  domain:true, desc:'Invoca espíritu constructo para luchar por ti. Siempre preparado.' },
-        ] : []),
-        ...(nivel >= 9 ? [
-        { id:'cs-greater-restoration',name:'Greater Restoration ✦', level:5, castTime:'Acción',      range:'Toque',    duration:'Inst.',   concentration:false, combat:false, domain:true, desc:'Reduce agotamiento, elimina encantamiento/maldición/petrificación, restaura HP max. Siempre preparado.' },
-        { id:'cs-wall-of-force',     name:'Wall of Force ✦',         level:5, castTime:'Acción',      range:'36 m',     duration:'10 min',  concentration:true,  combat:true,  domain:true, desc:'Pared invisible impenetrable de fuerza. Siempre preparado.' },
-        ] : []),
+      prefijo: 'cs-', prefijoConjuros: 'cs-', // edición 2024: el sync reemplaza lo guardado de 2014
+      subclassSpells: (nivel) => _siemprePreparados('cs-', nivel, { 3:['Aid', 'Alarm', 'Lesser Restoration', 'Protection from Evil and Good'], 5:['Dispel Magic', 'Protection from Energy'], 7:['Freedom of Movement', 'Summon Construct'], 9:['Greater Restoration', 'Wall of Force'] }),
+      resources: (nivel, char) => [
+        ...(nivel >= 3 ? [{ id:'cs-restore-balance', name:'Restore Balance', current:_modCarMin1(char), max:_modCarMin1(char), recharge:'long', action:'Reacción', desc:'Anulas la ventaja o desventaja de un d20.' }] : []),
+        ...(nivel >= 14 ? [{ id:'cs-trance-of-order', name:'Trance of Order', current:1, max:1, recharge:'long', action:'Acción adicional', desc:'1 minuto: tus d20 de 9 o menos cuentan como 10.' }] : []),
+        ...(nivel >= 18 ? [{ id:'cs-clockwork-cavalcade', name:'Clockwork Cavalcade', current:1, max:1, recharge:'long', action:'Acción', desc:'100 PG a repartir, repara y disipa.' }] : []),
       ],
       features: (nivel) => [
-        { id:'cs-clockwork-magic', name:'Clockwork Magic',
-          source:'Clockwork Soul · Nv1', type:'passive', action:'Pasiva', range:'Personal', recharge:null,
-          desc:'Ganas una lista de conjuros siempre preparados que no cuentan contra tu límite de conocidos.',
-          fullDesc:'A nivel 1 aprendes conjuros adicionales siempre preparados según tu nivel (Alarm, Protection from Evil nv1; Aid, Lesser Restoration nv3; Dispel Magic, Protection from Energy nv5; Freedom of Movement, Summon Construct nv7; Greater Restoration, Wall of Force nv9).' },
-        { id:'cs-restore-balance', name:'Restore Balance',
-          source:'Clockwork Soul · Nv1', type:'active', action:'Reacción', range:'18 m', recharge:'long',
-          desc:'Reacción cuando una criatura visible recibe ventaja o desventaja: cancela ese efecto. Ueres = CAR mod (mín 1).',
-          fullDesc:'A nivel 1, cuando una criatura que puedes ver a 18m va a tirar con ventaja o desventaja, puedes usar tu reacción para cancelar la ventaja o desventaja. Puedes usar esta característica un número de veces igual a tu modificador de Carisma (mínimo una). Recuperas todos los usos al final de un descanso largo.' },
-        ...(nivel >= 6 ? [{ id:'cs-bastion-of-law', name:'Bastion of Law',
-          source:'Clockwork Soul · Nv6', type:'active', action:'Acción (1-5 SP)', range:'9 m', recharge:null,
-          desc:'Gasta 1-5 SP: criatura visible almacena 1d8/SP como escudo. Absorbe ese daño antes que sus HP reales.',
-          fullDesc:'A nivel 6 puedes atraer el poder del plano mecánico para protegerte a ti o a un aliado. Como acción, puedes gastar de 1 a 5 puntos de hechicería para crear un escudo mágico en torno a ti mismo o una criatura consentidora visible a 9m. El escudo absorbe un total de 1d8 de daño por punto de hechicería gastado. El escudo dura hasta que sea reducido a 0 o hasta que termines un descanso largo.' }] : []),
-        ...(nivel >= 10 ? [{ id:'cs-trance-of-order', name:'Trance of Order',
-          source:'Clockwork Soul · Nv10', type:'active', action:'Acción bonus', range:'Personal', recharge:'long',
-          desc:'1/LR: durante 1 min, tiradas de ataque contra ti no tienen ventaja + tiras cualquier d20 y puedes reemplazarlo por 10.',
-          fullDesc:'A nivel 10 puedes alinear tu mente con el orden de los planos. Como acción adicional, puedes entrar en un estado de enfoque ordenado por 1 minuto. Mientras dure: los ataques contra ti no pueden tener ventaja, y cada vez que hagas una tirada de ataque, una prueba de habilidad o una tirada de salvación, puedes tratar un d20 como si hubiera sacado un 10.' }] : []),
-        ...(nivel >= 14 ? [{ id:'cs-clockwork-cavalcade', name:'Clockwork Cavalcade',
-          source:'Clockwork Soul · Nv14', type:'active', action:'Acción (7 SP)', range:'Uno mismo (9m)', recharge:'long',
-          desc:'7 SP: invocas autómatas en 9m radio — curan 4d10 HP a criaturas de tu elección, terminan conjuros de nv6 o menos, y reparan objetos.',
-          fullDesc:'A nivel 14, convocas una avalancha de autómatas del plano mecánico. Como acción, gastas 7 puntos de hechicería y un destello de autómatas mecánicos aparece en un cubo de 9m centrado en ti. Los autómatas realizan tres efectos en el área: restauran hasta 4d10 HP a criaturas de tu elección; terminan todos los conjuros activos de nivel 6 o inferior; reparan todos los objetos no mágicos dañados.' }] : []),
+        ...(nivel >= 3 ? [{ id:'cs-clockwork-magic', name:'Clockwork Spells', source:'Clockwork Soul · Nivel 3', type:'passive', action:'Pasiva', range:'Personal', recharge:null,
+          desc:'Conjuros siempre preparados que no cuentan para tu límite; se suman más en niveles 5, 7 y 9.', fullDesc:'' }] : []),
+        ...(nivel >= 3 ? [{ id:'cs-restore-balance', name:'Restore Balance', source:'Clockwork Soul · Nivel 3', type:'active', action:'Reacción', range:'18 m', recharge:'long',
+          desc:'Una criatura que ves va a tirar un d20 con ventaja o desventaja: la anulas. Usos: mod. de CAR (mín. 1) por descanso largo.', fullDesc:'' }] : []),
+        ...(nivel >= 6 ? [{ id:'cs-bastion-of-law', name:'Bastion of Law', source:'Clockwork Soul · Nivel 6', type:'active', action:'Acción', range:'9 m', recharge:null,
+          desc:'Gastas 1 a 5 Puntos de hechicería: escudo de otros tantos d8 en ti o en otra criatura, que se gastan para reducir daño. Dura hasta un descanso largo.', fullDesc:'' }] : []),
+        ...(nivel >= 14 ? [{ id:'cs-trance-of-order', name:'Trance of Order', source:'Clockwork Soul · Nivel 14', type:'active', action:'Acción adicional', range:'Personal', recharge:'long',
+          desc:'1 minuto: no hay ventaja en ataques contra ti y tus d20 de 9 o menos cuentan como 10. 1 vez por descanso largo o 5 Puntos de hechicería.', fullDesc:'' }] : []),
+        ...(nivel >= 18 ? [{ id:'cs-clockwork-cavalcade', name:'Clockwork Cavalcade', source:'Clockwork Soul · Nivel 18', type:'active', action:'Acción', range:'Cubo de 9 m', recharge:'long',
+          desc:'Repartes hasta 100 PG, reparas objetos y terminas conjuros de nivel 6 o menos en el cubo. 1 vez por descanso largo o 7 Puntos de hechicería.', fullDesc:'' }] : []),
       ],
     },
 
@@ -4538,106 +4621,92 @@ const Characters = (() => {
     // ── BRUJO ─────────────────────────────────────────────────────────────────
     'The Fiend': {
       clase: 'Brujo',
-      subclassSpells: (nivel) => [
-        { id:'tf-burning-hands', name:'Burning Hands ◆',       level:1, castTime:'Acción',       range:'Cono 4,5m',duration:'Inst.',       concentration:false, combat:true, domain:true, desc:'Save DES · 3d6 fuego. Siempre preparado.' },
-        { id:'tf-command',       name:'Command ◆',             level:1, castTime:'Acción',       range:'18 m',  duration:'1 turno',        concentration:false, combat:true, domain:true, desc:'Save SAB · 1 palabra de comando. Siempre preparado.' },
-        ...(nivel >= 3 ? [{ id:'tf-blindness',   name:'Blindness/Deafness ◆',   level:2, castTime:'Acción',       range:'9 m',   duration:'1 min',       concentration:false, combat:true, domain:true, desc:'Save CON o cegado/ensordecido. Siempre preparado.' }] : []),
-        ...(nivel >= 3 ? [{ id:'tf-scorching-ray',name:'Scorching Ray ◆',       level:2, castTime:'Acción',       range:'36 m',  duration:'Inst.',        concentration:false, combat:true, domain:true, desc:'3 ataques · 2d6 fuego c/u. Siempre preparado.' }] : []),
-        ...(nivel >= 5 ? [{ id:'tf-fireball',    name:'Fireball ◆',             level:3, castTime:'Acción',       range:'45 m',  duration:'Inst.',        concentration:false, combat:true, domain:true, desc:'Esfera 20ft · save DES · 8d6 fuego. Siempre preparado.' }] : []),
-        ...(nivel >= 5 ? [{ id:'tf-stinking-cloud',name:'Stinking Cloud ◆',     level:3, castTime:'Acción',       range:'27 m',  duration:'Conc. 1 min',  concentration:true, combat:true, domain:true, desc:'Esfera nauseabunda · save CON o pierde acción. Siempre preparado.' }] : []),
-        ...(nivel >= 7 ? [{ id:'tf-fire-shield', name:'Fire Shield ◆',          level:4, castTime:'Acción',       range:'Uno mismo', duration:'10 min',   concentration:false, combat:true, domain:true, desc:'Escudo de fuego/frío: 2d8 al atacante melee. Siempre preparado.' }] : []),
-        ...(nivel >= 7 ? [{ id:'tf-wall-of-fire',name:'Wall of Fire ◆',          level:4, castTime:'Acción',       range:'36 m',  duration:'Conc. 1 min', concentration:true, combat:true, domain:true, desc:'Muro 18m · 5d8 fuego. Siempre preparado.' }] : []),
-        ...(nivel >= 9 ? [{ id:'tf-flame-strike',name:'Flame Strike ◆',          level:5, castTime:'Acción',       range:'18 m',  duration:'Inst.',        concentration:false, combat:true, domain:true, desc:'4d6 fuego + 4d6 radiante (save DES). Siempre preparado.' }] : []),
-        ...(nivel >= 9 ? [{ id:'tf-hallow',      name:'Hallow ◆',                level:5, castTime:'24 h',         range:'Toque', duration:'Hasta dispel', concentration:false, combat:false, domain:true, desc:'Santifica un área 18m radio con efectos a elegir. Siempre preparado.' }] : []),
+      prefijo: 'fiend-', prefijoConjuros: 'tf-', // edición 2024: el sync reemplaza lo guardado de 2014
+      subclassSpells: (nivel) => _siemprePreparados('tf-', nivel, { 3:['Burning Hands', 'Command', 'Scorching Ray', 'Suggestion'], 5:['Fireball', 'Stinking Cloud'], 7:['Fire Shield', 'Wall of Fire'], 9:['Geas', 'Insect Plague'] }),
+      resources: (nivel, char) => [
+        ...(nivel >= 6 ? [{ id:'fiend-dark-ones-own-luck', name:'Dark One\'s Own Luck', current:_modCarMin1(char), max:_modCarMin1(char), recharge:'long', action:'Ninguna', desc:'+1d10 a una prueba o salvación.' }] : []),
+        ...(nivel >= 14 ? [{ id:'fiend-hurl-through-hell', name:'Hurl Through Hell', current:1, max:1, recharge:'long', action:'Al impactar', desc:'Salvación de CAR o 8d10 psíquico. Un espacio de pacto la recupera.' }] : []),
       ],
-      resources: () => [],
       features: (nivel) => [
-        { id:'fiend-dark-ones-blessing', name:"Dark One's Blessing",
-          source:'The Fiend · Nv1', type:'passive', action:'Pasiva', range:'Personal', recharge:null,
-          desc:'Cuando matas a un enemigo, ganas CAR mod + nivel de Brujo HP temporales.',
-          fullDesc:'A nivel 1, cuando reduces a una criatura hostil a 0 puntos de golpe, ganas puntos de golpe temporales iguales a tu modificador de Carisma + tu nivel de brujo (mínimo 1).' },
-        ...(nivel >= 6 ? [{ id:'fiend-dark-ones-own-luck', name:"Dark One's Own Luck",
-          source:'The Fiend · Nv6', type:'active', action:'Ninguna (en tirada)', range:'Personal', recharge:'Short/Long Rest',
-          desc:'1/Short Rest: cuando haces un check o save, puedes sumar 1d10 al resultado.',
-          fullDesc:'A nivel 6, puedes invocar la suerte de tu patrón. Cuando haces una prueba de característica o tirada de salvación, puedes usar esta habilidad para sumar un d10 al resultado. Puedes hacerlo después de tirar pero antes de saber si el resultado es exitoso. Una vez que uses esta habilidad, debes terminar un descanso corto o largo para volver a usarla.' }] : []),
-        ...(nivel >= 10 ? [{ id:'fiend-fiendish-resilience', name:'Fiendish Resilience',
-          source:'The Fiend · Nv10', type:'active', action:'Descanso corto/largo', range:'Personal', recharge:'Short/Long Rest',
-          desc:'Eliges un tipo de daño después de cada descanso → resistencia a ese tipo.',
-          fullDesc:'A nivel 10, puedes elegir un tipo de daño cuando terminas un descanso corto o largo y ganar resistencia a ese tipo de daño hasta que elijas uno diferente. El daño de armas mágicas o de plata supera esta resistencia.' }] : []),
-        ...(nivel >= 14 ? [{ id:'fiend-hurl-through-hell', name:'Hurl Through Hell',
-          source:'The Fiend · Nv14', type:'active', action:'Acción (ataque)', range:'Melee/Ranged', recharge:'long',
-          desc:'1/Long Rest: al golpear, mandas al objetivo a los Infiernos hasta tu próximo turno — 10d10 psíquico al regresar.',
-          fullDesc:'A nivel 14, cuando golpeas a una criatura con un ataque, puedes usar esta habilidad para transportarla momentáneamente a los Nueve Infiernos. Desaparece y sufre un terrible tormento. Al final de tu próximo turno regresa donde estaba (o el espacio desocupado más cercano) y recibe 10d10 de daño psíquico por el horror vivido. Los fiends son inmunes a este daño.' }] : []),
+        ...(nivel >= 3 ? [{ id:'fiend-dark-ones-blessing', name:'Dark One\'s Blessing', source:'The Fiend · Nivel 3', type:'passive', action:'Pasiva', range:'3 m', recharge:null,
+          desc:'Cuando tú dejas a un enemigo a 0 PG, u otro lo hace a 3 m de ti, ganas PG temporales = mod. de CAR + nivel de Brujo.', fullDesc:'' }] : []),
+        ...(nivel >= 3 ? [{ id:'fiend-fiend-spells', name:'Fiend Spells', source:'The Fiend · Nivel 3', type:'passive', action:'Pasiva', range:'Personal', recharge:null,
+          desc:'Conjuros siempre preparados que no cuentan para tu límite; se suman más en niveles 5, 7 y 9.', fullDesc:'' }] : []),
+        ...(nivel >= 6 ? [{ id:'fiend-dark-ones-own-luck', name:'Dark One\'s Own Luck', source:'The Fiend · Nivel 6', type:'active', action:'Ninguna', range:'Personal', recharge:'long',
+          desc:'+1d10 a una prueba de característica o salvación, después de ver la tirada. Usos: mod. de CAR (mín. 1) por descanso largo.', fullDesc:'' }] : []),
+        ...(nivel >= 10 ? [{ id:'fiend-fiendish-resilience', name:'Fiendish Resilience', source:'The Fiend · Nivel 10', type:'passive', action:'Pasiva', range:'Personal', recharge:null,
+          desc:'Al terminar un descanso corto o largo eliges un tipo de daño que no sea fuerza: tienes resistencia hasta elegir otro.', fullDesc:'' }] : []),
+        ...(nivel >= 14 ? [{ id:'fiend-hurl-through-hell', name:'Hurl Through Hell', source:'The Fiend · Nivel 14', type:'active', action:'Al impactar', range:'Objetivo', recharge:'long',
+          desc:'Una vez por turno: salvación de CAR o desaparece, recibe 8d10 psíquico (si no es infernal) e Incapacitado hasta el final de tu próximo turno. 1 vez por descanso largo o un espacio de pacto.', fullDesc:'' }] : []),
       ],
     },
 
     'The Great Old One': {
       clase: 'Brujo',
-      subclassSpells: (nivel) => [
-        { id:'goo-dissonant-whispers',name:'Dissonant Whispers ◆', level:1, castTime:'Acción',  range:'18 m',  duration:'Inst.',        concentration:false, combat:true, domain:true, desc:'Save SAB · 3d6 psíquico + huye. Siempre preparado.' },
-        { id:'goo-tasha-hideous',name:"Tasha's Hideous Laughter ◆",level:1, castTime:'Acción',  range:'9 m',   duration:'Conc. 1 min',  concentration:true, combat:true, domain:true, desc:'Save SAB o incapacitado: se ríe sin control. Siempre preparado.' },
-        ...(nivel >= 3 ? [{ id:'goo-detect-thoughts',name:'Detect Thoughts ◆',  level:2, castTime:'Acción',       range:'Uno mismo', duration:'Conc. 1 min', concentration:true, combat:false, domain:true, desc:'Lee pensamientos superficiales. Siempre preparado.' }] : []),
-        ...(nivel >= 3 ? [{ id:'goo-phantasmal-force',name:'Phantasmal Force ◆',level:2, castTime:'Acción',       range:'18 m',  duration:'Conc. 1 min', concentration:true, combat:true, domain:true, desc:'Save INT o la criatura cree ilusión y recibe 1d6 psíquico/turno. Siempre preparado.' }] : []),
-        ...(nivel >= 5 ? [{ id:'goo-clairvoyance', name:'Clairvoyance ◆',       level:3, castTime:'10 min',       range:'1,5 km',duration:'Conc. 10 min', concentration:true, combat:false, domain:true, desc:'Sensor invisible en lugar conocido: ves/oyes. Siempre preparado.' }] : []),
-        ...(nivel >= 5 ? [{ id:'goo-sending',      name:'Sending ◆',            level:3, castTime:'Acción',       range:'Ilimitado', duration:'1 ronda',  concentration:false, combat:false, domain:true, desc:'Mensaje 25 palabras a cualquier plano. Siempre preparado.' }] : []),
-        ...(nivel >= 7 ? [{ id:'goo-dom-beast',    name:'Dominate Beast ◆',     level:4, castTime:'Acción',       range:'18 m',  duration:'Conc. 1 min', concentration:true, combat:true, domain:true, desc:'Save SAB o bestia bajo control. Siempre preparado.' }] : []),
-        ...(nivel >= 7 ? [{ id:'goo-evards-tentacles',name:"Evard's Black Tentacles ◆", level:4, castTime:'Acción', range:'27 m', duration:'Conc. 1 min', concentration:true, combat:true, domain:true, desc:'Área 6m: atrapado + 3d6 contundente/turno. Siempre preparado.' }] : []),
-        ...(nivel >= 9 ? [{ id:'goo-dom-person',   name:'Dominate Person ◆',    level:5, castTime:'Acción',       range:'18 m',  duration:'Conc. 1 min', concentration:true, combat:true, domain:true, desc:'Save SAB o humanoide bajo control. Siempre preparado.' }] : []),
-        ...(nivel >= 9 ? [{ id:'goo-telekinesis',  name:'Telekinesis ◆',         level:5, castTime:'Acción',       range:'18 m',  duration:'Conc. 10 min',concentration:true, combat:true, domain:true, desc:'Mueve objetos/criaturas con la mente. Siempre preparado.' }] : []),
+      prefijo: 'goo-', prefijoConjuros: 'goo-', // edición 2024: el sync reemplaza lo guardado de 2014
+      subclassSpells: (nivel) => _siemprePreparados('goo-', nivel, { 3:['Detect Thoughts', 'Dissonant Whispers', 'Phantasmal Force', 'Tasha\'s Hideous Laughter'], 5:['Clairvoyance', 'Hunger of Hadar'], 7:['Confusion', 'Summon Aberration'], 9:['Modify Memory', 'Telekinesis'], 10:['Hex'] }),
+      resources: (nivel, char) => [
+        ...(nivel >= 6 ? [{ id:'goo-clairvoyant-combatant', name:'Clairvoyant Combatant', current:1, max:1, recharge:'short', action:'Ninguna', desc:'Salvación de SAB al vincularte. Un espacio de pacto la recupera.' }] : []),
       ],
-      resources: () => [],
       features: (nivel) => [
-        { id:'goo-awakened-mind', name:'Awakened Mind',
-          source:'The Great Old One · Nv1', type:'passive', action:'Pasiva', range:'9 m', recharge:null,
-          desc:'Puedes comunicarte telepáticamente con cualquier criatura en 9 m que entienda un idioma.',
-          fullDesc:'A nivel 1, tu conocimiento extraño te da la capacidad de tocar las mentes de otras criaturas. Puedes comunicarte telepáticamente con cualquier criatura que puedas ver a 9 metros de ti. No necesitas compartir un idioma con la criatura, pero debe ser capaz de entender al menos un idioma.' },
-        ...(nivel >= 6 ? [{ id:'goo-entropic-ward', name:'Entropic Ward',
-          source:'The Great Old One · Nv6', type:'active', action:'Reacción', range:'Personal', recharge:'Short/Long Rest',
-          desc:'Impones desventaja en un ataque contra ti. Si falla, ganas ventaja en tu próximo ataque contra esa criatura.',
-          fullDesc:'A nivel 6, aprendes a asustar místicamente a tu enemigo y convertir sus fallas en tu ventaja. Cuando una criatura hace una tirada de ataque contra ti, puedes usar tu reacción para imponerle desventaja. Si el ataque falla, tu próxima tirada de ataque contra esa criatura tiene ventaja si la haces antes del final de tu siguiente turno.' }] : []),
-        ...(nivel >= 10 ? [{ id:'goo-thought-shield', name:'Thought Shield',
-          source:'The Great Old One · Nv10', type:'passive', action:'Pasiva', range:'Personal', recharge:null,
-          desc:'Nadie puede leer tu mente sin tu permiso. Resistencia al daño psíquico. Daño psíquico recibido también lo recibe el atacante.',
-          fullDesc:'A nivel 10, tus pensamientos no pueden ser leídos por telepatía u otros medios, a menos que lo permitas. Tienes resistencia al daño psíquico. Siempre que una criatura te cause daño psíquico, esa criatura recibe el mismo daño.' }] : []),
-        ...(nivel >= 14 ? [{ id:'goo-create-thrall', name:'Create Thrall',
-          source:'The Great Old One · Nv14', type:'active', action:'Acción', range:'Toque', recharge:null,
-          desc:'Tocas a un humanoide inconsciente → queda encantado por ti (sin save). Se rompe con Remove Curse.',
-          fullDesc:'A nivel 14, ganas la capacidad de infectar la mente de un humanoide con la magia extraplanar de tu patrón. Puedes usar tu acción para tocar a un humanoide incapacitado. Esa criatura queda encantada por ti hasta que se lance Remove Curse en ella, se cure su condición de incapacitada, o uses esta habilidad de nuevo. Puedes comunicarte telepáticamente con la criatura encantada siempre que estén en el mismo plano.' }] : []),
+        ...(nivel >= 3 ? [{ id:'goo-awakened-mind', name:'Awakened Mind', source:'The Great Old One · Nivel 3', type:'active', action:'Acción adicional', range:'9 m', recharge:null,
+          desc:'Telepatía con una criatura que ves durante tantos minutos como tu nivel de Brujo, a 1,6 km × CAR (mín. 1). Necesitan un idioma en común.', fullDesc:'' }] : []),
+        ...(nivel >= 3 ? [{ id:'goo-goo-spells', name:'Great Old One Spells', source:'The Great Old One · Nivel 3', type:'passive', action:'Pasiva', range:'Personal', recharge:null,
+          desc:'Conjuros siempre preparados que no cuentan para tu límite; se suman más en niveles 5, 7 y 9.', fullDesc:'' }] : []),
+        ...(nivel >= 3 ? [{ id:'goo-psychic-spells', name:'Psychic Spells', source:'The Great Old One · Nivel 3', type:'passive', action:'Pasiva', range:'Personal', recharge:null,
+          desc:'El daño de tus conjuros de Brujo puede ser psíquico. Los de Encantamiento o Ilusión van sin V ni S.', fullDesc:'' }] : []),
+        ...(nivel >= 6 ? [{ id:'goo-clairvoyant-combatant', name:'Clairvoyant Combatant', source:'The Great Old One · Nivel 6', type:'active', action:'Ninguna', range:'Vínculo', recharge:'short',
+          desc:'Al vincularte con Awakened Mind: salvación de SAB o tiene desventaja al atacarte y tú ventaja contra ella. 1 vez por descanso corto o un espacio de pacto.', fullDesc:'' }] : []),
+        ...(nivel >= 10 ? [{ id:'goo-eldritch-hex', name:'Eldritch Hex', source:'The Great Old One · Nivel 10', type:'passive', action:'Pasiva', range:'Personal', recharge:null,
+          desc:'Hex siempre preparado. El objetivo también tiene desventaja en las salvaciones de la característica elegida.', fullDesc:'' }] : []),
+        ...(nivel >= 10 ? [{ id:'goo-thought-shield', name:'Thought Shield', source:'The Great Old One · Nivel 10', type:'passive', action:'Pasiva', range:'Personal', recharge:null,
+          desc:'Nadie lee tu mente sin permiso. Resistencia al daño psíquico, y quien te lo cause recibe lo mismo.', fullDesc:'' }] : []),
+        ...(nivel >= 14 ? [{ id:'goo-create-thrall', name:'Create Thrall', source:'The Great Old One · Nivel 14', type:'passive', action:'Pasiva', range:'Personal', recharge:null,
+          desc:'Summon Aberration puede ir sin concentración (dura 1 minuto) y sale con PG temporales = nivel de Brujo + CAR. Su primer golpe por turno a un objetivo con tu Hex suma el daño del Hex.', fullDesc:'' }] : []),
       ],
     },
 
     'The Archfey': {
       clase: 'Brujo',
-      subclassSpells: (nivel) => [
-        { id:'af-faerie-fire',   name:'Faerie Fire ◆',          level:1, castTime:'Acción',       range:'18 m',  duration:'Conc. 1 min', concentration:true, combat:true, domain:true, desc:'Objetos/criaturas brillan · ventaja en ataques vs ellos. Siempre preparado.' },
-        { id:'af-sleep',         name:'Sleep ◆',                level:1, castTime:'Acción',       range:'27 m',  duration:'1 min',       concentration:false, combat:true, domain:true, desc:'5d8 HP de criaturas se duermen (menos HP primero). Siempre preparado.' },
-        ...(nivel >= 3 ? [{ id:'af-calm-emotions',name:'Calm Emotions ◆',        level:2, castTime:'Acción',       range:'18 m',  duration:'Conc. 1 min', concentration:true, combat:false, domain:true, desc:'Neutraliza Charmed/Frightened o suprime hostilidad. Siempre preparado.' }] : []),
-        ...(nivel >= 3 ? [{ id:'af-phantasmal-force2',name:'Phantasmal Force ◆', level:2, castTime:'Acción',       range:'18 m',  duration:'Conc. 1 min', concentration:true, combat:true, domain:true, desc:'Save INT o criatura cree ilusión + 1d6 psíquico/turno. Siempre preparado.' }] : []),
-        ...(nivel >= 5 ? [{ id:'af-blink',         name:'Blink ◆',               level:3, castTime:'Acción',       range:'Uno mismo', duration:'1 min',   concentration:false, combat:true, domain:true, desc:'50% prob de ir al plano etéreo por turno. Siempre preparado.' }] : []),
-        ...(nivel >= 5 ? [{ id:'af-plant-growth',  name:'Plant Growth ◆',         level:3, castTime:'Acción',       range:'45 m',  duration:'Inst.',       concentration:false, combat:true, domain:true, desc:'Vegetación 4× difícil en 30m. Siempre preparado.' }] : []),
-        ...(nivel >= 7 ? [{ id:'af-dom-beast2',    name:'Dominate Beast ◆',        level:4, castTime:'Acción',       range:'18 m',  duration:'Conc. 1 min', concentration:true, combat:true, domain:true, desc:'Save SAB o bestia bajo control. Siempre preparado.' }] : []),
-        ...(nivel >= 7 ? [{ id:'af-greater-invis2',name:'Greater Invisibility ◆', level:4, castTime:'Acción',       range:'Toque', duration:'Conc. 1 min', concentration:true, combat:true, domain:true, desc:'Invisible incluso al atacar. Siempre preparado.' }] : []),
-        ...(nivel >= 9 ? [{ id:'af-dom-person2',   name:'Dominate Person ◆',       level:5, castTime:'Acción',       range:'18 m',  duration:'Conc. 1 min', concentration:true, combat:true, domain:true, desc:'Save SAB o humanoide bajo control. Siempre preparado.' }] : []),
-        ...(nivel >= 9 ? [{ id:'af-seeming',       name:'Seeming ◆',               level:5, castTime:'Acción',       range:'9 m',   duration:'8 h',         concentration:false, combat:false, domain:true, desc:'Hasta 6 criaturas cambian apariencia visual y auditiva. Siempre preparado.' }] : []),
+      prefijo: 'af-', prefijoConjuros: 'af-', // edición 2024: el sync reemplaza lo guardado de 2014
+      subclassSpells: (nivel) => _siemprePreparados('af-', nivel, { 3:['Calm Emotions', 'Faerie Fire', 'Misty Step', 'Phantasmal Force', 'Sleep'], 5:['Blink', 'Plant Growth'], 7:['Dominate Beast', 'Greater Invisibility'], 9:['Dominate Person', 'Seeming'] }),
+      resources: (nivel, char) => [
+        ...(nivel >= 3 ? [{ id:'af-steps-of-the-fey', name:'Steps of the Fey', current:_modCarMin1(char), max:_modCarMin1(char), recharge:'long', action:'Acción adicional', desc:'Misty Step sin espacio.' }] : []),
+        ...(nivel >= 10 ? [{ id:'af-beguiling-defenses', name:'Beguiling Defenses', current:1, max:1, recharge:'long', action:'Reacción', desc:'Mitad del daño y salvación de SAB o se lo devuelves.' }] : []),
       ],
-      resources: () => [],
       features: (nivel) => [
-        { id:'af-fey-presence', name:'Fey Presence',
-          source:'The Archfey · Nv1', type:'active', action:'Acción', range:'3 m (cubo)', recharge:'Short/Long Rest',
-          desc:'Cubo 3 m: todas las criaturas deben superar un save de SAB o quedan Encantadas o Asustadas (tu elección) hasta fin de tu próximo turno.',
-          fullDesc:'A nivel 1 puedes canalizas la presencia encantadora o aterradora de tu patrón Archfey. Como acción, fuerzas a cada criatura en un cubo de 3 metros originado en ti a hacer un save de SAB contra tu DC de conjuro. Las criaturas que fallen quedan Encantadas o Asustadas por ti (tu elección) hasta el final de tu próximo turno.' },
-        ...(nivel >= 6 ? [{ id:'af-misty-escape', name:'Misty Escape',
-          source:'The Archfey · Nv6', type:'active', action:'Reacción', range:'Personal', recharge:'Short/Long Rest',
-          desc:'Cuando recibes daño: teleportación hasta 18 m y te vuelves invisible hasta inicio de tu próximo turno o hasta que ataques/lances.',
-          fullDesc:'A nivel 6, puedes desvanecerte en la niebla cuando estás en peligro. Cuando recibes daño, puedes usar tu reacción para volverte invisible y teleportarte hasta 18 metros a un espacio desocupado que puedas ver. Permaneces invisible hasta el comienzo de tu próximo turno o hasta que ataques o lances un conjuro.' }] : []),
-        ...(nivel >= 10 ? [{ id:'af-beguiling-defenses', name:'Beguiling Defenses',
-          source:'The Archfey · Nv10', type:'passive', action:'Pasiva', range:'Personal', recharge:null,
-          desc:'Sos inmune a ser Encantado. Cuando alguien intenta encantarte, puedes usar reacción para reflejar el efecto sobre él (save SAB negación).',
-          fullDesc:'A nivel 10, tu patrón te enseña a redirigir los encantos hacia tus enemigos. Eres inmune a ser encantado. Cuando una criatura intenta encantarte, puedes usar tu reacción para intentar volver el encantamiento contra ella. La criatura debe tener éxito en un save de SAB contra tu DC de conjuro o quedará encantada por ti por 1 minuto o hasta que reciba daño.' }] : []),
-        ...(nivel >= 14 ? [{ id:'af-dark-delirium', name:'Dark Delirium',
-          source:'The Archfey · Nv14', type:'active', action:'Acción', range:'18 m', recharge:'Short/Long Rest',
-          desc:'Save SAB o la criatura está sumida en ilusiones 1 min: Encantada o Asustada, incapaz de ver o escuchar más allá de 3 m.',
-          fullDesc:'A nivel 14, puedes hundir a una criatura en un mundo ilusorio. Como acción, elige una criatura que puedas ver a 18 metros. Debe hacer un save de SAB contra tu DC. Si falla, queda Encantada o Asustada (tu elección) durante 1 minuto o hasta que recibas daño. Este efecto termina si la criatura recibe daño. Mientras dura, la criatura está perdida en una ilusión y no puede ver ni escuchar más allá de 3 metros.' }] : []),
+        ...(nivel >= 3 ? [{ id:'af-steps-of-the-fey', name:'Steps of the Fey', source:'The Archfey · Nivel 3', type:'active', action:'Acción adicional', range:'Personal', recharge:'long',
+          desc:'Misty Step sin espacio, mod. de CAR veces (mín. 1) por descanso largo. Cada vez que lo lanzas eliges: 1d10 PG temporales para ti u otra criatura a 3 m; o salvación de SAB para quienes estén a 1,5 m, desventaja al atacar a otros que no seas tú.', fullDesc:'' }] : []),
+        ...(nivel >= 3 ? [{ id:'af-archfey-spells', name:'Archfey Spells', source:'The Archfey · Nivel 3', type:'passive', action:'Pasiva', range:'Personal', recharge:null,
+          desc:'Conjuros siempre preparados que no cuentan para tu límite; se suman más en niveles 5, 7 y 9.', fullDesc:'' }] : []),
+        ...(nivel >= 6 ? [{ id:'af-misty-escape', name:'Misty Escape', source:'The Archfey · Nivel 6', type:'active', action:'Reacción', range:'Personal', recharge:null,
+          desc:'Misty Step como Reacción al recibir daño. Nuevas opciones: quedar Invisible hasta tu próximo turno, o salvación de SAB a 1,5 m, 2d10 psíquico.', fullDesc:'' }] : []),
+        ...(nivel >= 10 ? [{ id:'af-beguiling-defenses', name:'Beguiling Defenses', source:'The Archfey · Nivel 10', type:'active', action:'Reacción', range:'Personal', recharge:'long',
+          desc:'Inmune a Hechizado. Reacción al ser impactado: recibes la mitad y el atacante hace salvación de SAB o recibe ese daño psíquico. 1 vez por descanso largo o un espacio de pacto.', fullDesc:'' }] : []),
+        ...(nivel >= 14 ? [{ id:'af-bewitching-magic', name:'Bewitching Magic', source:'The Archfey · Nivel 14', type:'active', action:'Ninguna', range:'Personal', recharge:null,
+          desc:'Tras lanzar con una acción y un espacio un conjuro de Encantamiento o Ilusión, lanzas Misty Step gratis en la misma acción.', fullDesc:'' }] : []),
+      ],
+    },
+
+    'The Celestial': {
+      clase: 'Brujo',
+      prefijo: 'cel-', prefijoConjuros: 'cel-', // edición 2024: el sync reemplaza lo guardado de 2014
+      subclassSpells: (nivel) => _siemprePreparados('cel-', nivel, { 3:['Light', 'Sacred Flame', 'Aid', 'Cure Wounds', 'Guiding Bolt', 'Lesser Restoration'], 5:['Daylight', 'Revivify'], 7:['Guardian of Faith', 'Wall of Fire'], 9:['Greater Restoration', 'Summon Celestial'] }),
+      resources: (nivel, char) => [
+        ...(nivel >= 3 ? [{ id:'cel-healing-light', name:'Healing Light (d6)', current:1 + nivel, max:1 + nivel, recharge:'long', action:'Acción adicional', desc:'Curas a 18 m gastando dados de la reserva.' }] : []),
+        ...(nivel >= 14 ? [{ id:'cel-searing-vengeance', name:'Searing Vengeance', current:1, max:1, recharge:'long', action:'Ninguna', desc:'Levantas a un caído y dañas alrededor.' }] : []),
+      ],
+      features: (nivel) => [
+        ...(nivel >= 3 ? [{ id:'cel-healing-light', name:'Healing Light', source:'The Celestial · Nivel 3', type:'active', action:'Acción adicional', range:'18 m', recharge:'long',
+          desc:'Reserva de d6 = 1 + nivel de Brujo. Curas a una criatura con hasta mod. de CAR dados a la vez (mín. 1).', fullDesc:'' }] : []),
+        ...(nivel >= 3 ? [{ id:'cel-celestial-spells', name:'Celestial Spells', source:'The Celestial · Nivel 3', type:'passive', action:'Pasiva', range:'Personal', recharge:null,
+          desc:'Light, Sacred Flame y conjuros siempre preparados que no cuentan para tu límite; se suman más en niveles 5, 7 y 9.', fullDesc:'' }] : []),
+        ...(nivel >= 6 ? [{ id:'cel-radiant-soul', name:'Radiant Soul', source:'The Celestial · Nivel 6', type:'passive', action:'Pasiva', range:'Personal', recharge:null,
+          desc:'Resistencia al daño radiante. Una vez por turno sumas CAR al daño radiante o de fuego de un conjuro contra un objetivo.', fullDesc:'' }] : []),
+        ...(nivel >= 10 ? [{ id:'cel-celestial-resilience', name:'Celestial Resilience', source:'The Celestial · Nivel 10', type:'passive', action:'Pasiva', range:'Visible', recharge:null,
+          desc:'Al usar Magical Cunning o descansar ganas PG temporales = nivel de Brujo + CAR; hasta 5 criaturas ganan la mitad del nivel + CAR.', fullDesc:'' }] : []),
+        ...(nivel >= 14 ? [{ id:'cel-searing-vengeance', name:'Searing Vengeance', source:'The Celestial · Nivel 14', type:'active', action:'Ninguna', range:'18 m', recharge:'long',
+          desc:'Antes de una salvación contra la muerte, tuya o de un aliado: recupera la mitad de sus PG y se levanta. Enemigos a 9 m: 2d8 + CAR radiante y Cegado. 1 vez por descanso largo.', fullDesc:'' }] : []),
       ],
     },
   };
@@ -4975,9 +5044,9 @@ const Characters = (() => {
       { id:'minor-illusion-s',  name:'Minor Illusion',    level:0, castTime:'Acción',       range:'9 m',        duration:'1 min',       concentration:false, combat:false, desc:'Sonido o imagen pequeña (cubo 5ft). Investigación para descubrir.' },
       { id:'prestidigitation-s',name:'Prestidigitation',  level:0, castTime:'Acción',       range:'3 m',        duration:'1 h',         concentration:false, combat:false, desc:'Trucos menores mágicos: limpiar, encender, crear símbolo, sabor, olor…' },
       { id:'mage-hand-s',       name:'Mage Hand',         level:0, castTime:'Acción',       range:'9 m',        duration:'1 min',       concentration:false, combat:false, desc:'Mano espectral puede manipular objetos hasta 5 kg.' },
-      { id:'chill-touch-s',     name:'Chill Touch',       level:0, castTime:'Acción',       range:'18 m',       duration:'1 ronda',     concentration:false, combat:true,  desc:'Ataque a distancia · 1d8 necrótico · muertos vivientes con desventaja en ataques contra ti.' },
-      { id:'poison-spray-s',    name:'Poison Spray',      level:0, castTime:'Acción',       range:'3 m',        duration:'Inst.',       concentration:false, combat:true,  desc:'Save CON · 1d12 veneno. Escala nv5/11/17.' },
-      { id:'true-strike-s',     name:'True Strike',       level:0, castTime:'Acción bonus', range:'9 m',        duration:'Conc. 1 ronda', concentration:true, combat:true, desc:'Concentración en objetivo; ventaja en tu primer ataque vs él el próximo turno.' },
+      { id:'chill-touch-s',     name:'Chill Touch',       level:0, castTime:'Acción',       range:'Toque',       duration:'Inst.',     concentration:false, combat:true,  desc:'Ataque de conjuro cuerpo a cuerpo · 1d10 necrótico y no recupera PG hasta el final de tu próximo turno. 2d10 a nv5, 3d10 a nv11, 4d10 a nv17.' },
+      { id:'poison-spray-s',    name:'Poison Spray',      level:0, castTime:'Acción',       range:'9 m',        duration:'Inst.',       concentration:false, combat:true,  desc:'Ataque de conjuro a distancia · 1d12 veneno. 2d12 a nv5, 3d12 a nv11, 4d12 a nv17.' },
+      { id:'true-strike-s',     name:'True Strike',       level:0, castTime:'Acción', range:'Uno mismo',        duration:'Inst.', concentration:false, combat:true, desc:'Atacas con un arma con la que eres competente (de 1+ CP) usando tu característica de conjuro para ataque y daño. El daño puede ser radiante. +1d6 radiante a nv5, 2d6 a nv11, 3d6 a nv17.' },
       { id:'acid-splash-s',      name:'Acid Splash',       level:0, castTime:'Acción',       range:'18 m',             duration:'Inst.',         concentration:false, combat:true,  desc:'Save DES · 1d6 ácido. Puede afectar 2 criaturas adyacentes. Escala nv5/11/17.' },
       { id:'blade-ward-s',       name:'Blade Ward',        level:0, castTime:'Acción',       range:'Uno mismo',        duration:'Conc. 1 ronda', concentration:true,  combat:true,  desc:'Resistencia a daño contundente, perforante y cortante de armas hasta inicio de tu próx. turno.' },
       { id:'dancing-lights-s',   name:'Dancing Lights',    level:0, castTime:'Acción',       range:'36 m',             duration:'1 min',         concentration:true,  combat:false, desc:'Hasta 4 luces flotantes en 9m · iluminan 3m brillante cada una.' },
@@ -5069,7 +5138,7 @@ const Characters = (() => {
       // ── Nivel 3 ──
       { id:'fireball-s',        name:'Fireball',          level:3, castTime:'Acción',       range:'45 m',       duration:'Inst.',   concentration:false, combat:true,  desc:'Esfera 20ft · save DES · 8d6 fuego. +1d6 por nivel.' },
       { id:'lightning-bolt-s',  name:'Lightning Bolt',    level:3, castTime:'Acción',       range:'Línea 30m',  duration:'Inst.',   concentration:false, combat:true,  desc:'Línea 30m · save DES · 8d6 relámpago. +1d6 por nivel.' },
-      { id:'counterspell-s',    name:'Counterspell',      level:3, castTime:'Reacción',     range:'18 m',       duration:'Inst.',   concentration:false, combat:true,  desc:'Cancela un hechizo nv3 o menos. Superior: check con CAR.' },
+      { id:'counterspell-s',    name:'Counterspell',      level:3, castTime:'Reacción',     range:'18 m',       duration:'Inst.',   concentration:false, combat:true,  desc:'Reacción al ver a alguien lanzar un conjuro con V, S o M: salvación de CON. Si falla, el conjuro no tiene efecto y se pierde la acción, pero no gasta el espacio.' },
       { id:'fly-s',             name:'Fly',               level:3, castTime:'Acción',       range:'Toque',      duration:'10 min',  concentration:true,  combat:false, desc:'Velocidad vuelo 18 m · conc 10 min. +1 criatura por nivel.' },
       { id:'haste-s',           name:'Haste',             level:3, castTime:'Acción',       range:'9 m',        duration:'1 min',   concentration:true,  combat:true,  desc:'+2 CA, ventaja en saves DES, vel ×2, Acción extra (ataque/Dash/Disengage/Hide/Use Object).' },
       { id:'blink-s',           name:'Blink',             level:3, castTime:'Acción',       range:'Uno mismo',  duration:'1 min',   concentration:false, combat:true,  desc:'50% de prob al fin de cada turno de ir al plano etéreo (indetectable).' },
@@ -5319,10 +5388,10 @@ const Characters = (() => {
       { id:'eldritch-blast',   name:'Eldritch Blast',  level:0, castTime:'Acción', range:'36 m',  duration:'Inst.',  concentration:false, combat:true,  desc:'Rayo de fuerza · 1d10 · +1 rayo a nv5/11/17.' },
       { id:'toll-dead-w',      name:'Toll the Dead',   level:0, castTime:'Acción', range:'18 m',  duration:'Inst.',  concentration:false, combat:true,  desc:'Save SAB · 1d8 necrótico (1d12 si ya herido). Escala nv5/11/17.' },
       { id:'minor-illusion-w', name:'Minor Illusion',  level:0, castTime:'Acción', range:'9 m',   duration:'1 min',  concentration:false, combat:false, desc:'Sonido o imagen estática cubo 5ft.' },
-      { id:'chill-touch-w',    name:'Chill Touch',     level:0, castTime:'Acción', range:'18 m',  duration:'1 ronda',concentration:false, combat:true,  desc:'Ataque a distancia · 1d8 necrótico · muertos vivientes con desventaja.' },
-      { id:'poison-spray-w',   name:'Poison Spray',    level:0, castTime:'Acción', range:'3 m',   duration:'Inst.',  concentration:false, combat:true,  desc:'Save CON · 1d12 veneno. Escala nv5/11/17.' },
+      { id:'chill-touch-w',    name:'Chill Touch',     level:0, castTime:'Acción', range:'Toque',  duration:'Inst.',concentration:false, combat:true,  desc:'Ataque de conjuro cuerpo a cuerpo · 1d10 necrótico y no recupera PG hasta el final de tu próximo turno. 2d10 a nv5, 3d10 a nv11, 4d10 a nv17.' },
+      { id:'poison-spray-w',   name:'Poison Spray',    level:0, castTime:'Acción', range:'9 m',   duration:'Inst.',  concentration:false, combat:true,  desc:'Ataque de conjuro a distancia · 1d12 veneno. 2d12 a nv5, 3d12 a nv11, 4d12 a nv17.' },
       { id:'mage-hand-w',      name:'Mage Hand',       level:0, castTime:'Acción', range:'9 m',   duration:'1 min',  concentration:false, combat:false, desc:'Mano espectral manipula objetos hasta 5 kg.' },
-      { id:'true-strike-w',    name:'True Strike',     level:0, castTime:'Acción bonus', range:'9 m', duration:'Conc 1r', concentration:true, combat:true, desc:'Conc · ventaja en tu primer ataque vs el objetivo el próximo turno.' },
+      { id:'true-strike-w',    name:'True Strike',     level:0, castTime:'Acción', range:'Uno mismo', duration:'Inst.', concentration:false, combat:true, desc:'Atacas con un arma con la que eres competente (de 1+ CP) usando tu característica de conjuro para ataque y daño. El daño puede ser radiante. +1d6 radiante a nv5, 2d6 a nv11, 3d6 a nv17.' },
       { id:'hex',            name:'Hex',             level:1, castTime:'Acción bonus', range:'27 m', duration:'1 h', concentration:true, combat:true, desc:'Maldición: +1d6 necrótico en ataques · desventaja en check elegido.' },
       { id:'arms-of-hadar',  name:'Arms of Hadar',   level:1, castTime:'Acción', range:'Uno mismo (10ft)', duration:'Inst.', concentration:false, combat:true, desc:'Save FUE · 2d6 necrótico · no puede tomar reacciones hasta su turno.' },
       { id:'hellish-rebuke', name:'Hellish Rebuke',  level:1, castTime:'Reacción', range:'18 m', duration:'Inst.', concentration:false, combat:true, desc:'Reacción al ser golpeado · save DES · 2d10 fuego. +1d10 por nivel.' },
@@ -5334,7 +5403,7 @@ const Characters = (() => {
       { id:'hunger-hadar-w', name:'Hunger of Hadar', level:3, castTime:'Acción', range:'45 m', duration:'1 min', concentration:true, combat:true, desc:'Esfera de oscuridad 6m · 2d6 frío al inicio y 2d6 ácido al final si en zona. Ciega.' },
       { id:'hypnotic-pattern-w', name:'Hypnotic Pattern', level:3, castTime:'Acción', range:'36 m', duration:'1 min', concentration:true, combat:true, desc:'Cubo 9m · save SAB o Charmed+Incapacitado+vel 0. Se rompe si recibe daño o alguien usa acción para sacarla.' },
       { id:'fear-w',         name:'Fear',            level:3, castTime:'Acción', range:'Cono 9m', duration:'1 min', concentration:true, combat:true, desc:'Save SAB o asustado y huye; descarta objetos.' },
-      { id:'counterspell-w', name:'Counterspell',    level:3, castTime:'Reacción', range:'18 m', duration:'Inst.', concentration:false, combat:true, desc:'Cancela hechizo nv3 o menos. Superior: check CAR.' },
+      { id:'counterspell-w', name:'Counterspell',    level:3, castTime:'Reacción', range:'18 m', duration:'Inst.', concentration:false, combat:true, desc:'Reacción al ver a alguien lanzar un conjuro con V, S o M: salvación de CON. Si falla, el conjuro no tiene efecto y se pierde la acción, pero no gasta el espacio.' },
       { id:'dispel-magic-w', name:'Dispel Magic',    level:3, castTime:'Acción', range:'36 m', duration:'Inst.', concentration:false, combat:true, desc:'Termina conjuros en objetivo. +alto: check CAR.' },
       // ── Nivel 4 ──
       { id:'banishment-w',   name:'Banishment',      level:4, castTime:'Acción', range:'18 m', duration:'1 min', concentration:true, combat:true, desc:'Save CAR o desterrado al plano de origen.' },
@@ -5466,11 +5535,6 @@ const Characters = (() => {
   // getMaxSpellLevel; un Pícaro de otra subclase no llega a ningún nivel).
   CLASE_SPELLS['Pícaro'] = CLASE_SPELLS['Mago'];
 
-  // Nivel de slot de Pact Magic según nivel de Brujo (PHB)
-  const WARLOCK_SLOT_LEVEL = {
-    1:1, 2:1, 3:2, 4:2, 5:3, 6:3, 7:4, 8:4, 9:5,
-    10:5, 11:5, 12:5, 13:5, 14:5, 15:5, 16:5, 17:5, 18:5, 19:5, 20:5
-  };
 
   /* ── PASSIVE_DAMAGE_FEATURES ────────────────────────────────────────────
      TABLA CURADA A MANO. Solo features cuyo `desc` real en este archivo es
@@ -5599,6 +5663,79 @@ const Characters = (() => {
       };
     }
     return result;
+  }
+
+  // Conjuros del PHB 2024 que no estaban en ninguna lista (texto verificado con 5etools XPHB)
+  const CONJUROS_2024 = [
+    { id:'armor-of-agathys-24', name:'Armor of Agathys', level:1, castTime:'Acción bonus', range:'Uno mismo', duration:'1 h', concentration:false, combat:true, desc:'Ganas 5 PG temporales. Quien te impacte cuerpo a cuerpo recibe 5 de frío. Termina si te quedas sin PG temporales. +5 y +5 por nivel de espacio.' },
+    { id:'enthrall-24', name:'Enthrall', level:2, castTime:'Acción', range:'18 m', duration:'1 min', concentration:true, combat:false, desc:'Criaturas que elijas: salvación de SAB o −10 a Percepción (también pasiva). Quien esté peleando contigo la supera sola.' },
+    { id:'contact-other-plane-24', name:'Contact Other Plane', level:5, castTime:'1 min', range:'Uno mismo', duration:'1 min', concentration:false, combat:false, desc:'Salvación de INT CD 15. Con éxito haces hasta 5 preguntas de una palabra. Si fallas: 6d6 psíquico e Incapacitado hasta un descanso largo.' },
+    { id:'jallarzis-storm-of-radiance-24', name:'Jallarzi\'s Storm of Radiance', level:5, castTime:'Acción', range:'36 m', duration:'1 min', concentration:true, combat:true, desc:'Cilindro de 3 m de radio y 12 m de alto: Cegado, Ensordecido y sin conjuros con V. Salvación de CON: 2d10 radiante + 2d10 trueno, mitad con éxito. +1d10 de cada uno por nivel.' },
+    { id:'arcane-gate-24', name:'Arcane Gate', level:6, castTime:'Acción', range:'150 m', duration:'10 min', concentration:true, combat:false, desc:'Dos portales enlazados en el suelo: uno dentro del alcance y otro a 3 m de ti. Lo que entra por uno sale por el otro.' },
+    { id:'circle-of-death-24', name:'Circle of Death', level:6, castTime:'Acción', range:'45 m', duration:'Inst.', concentration:false, combat:true, desc:'Esfera de 18 m de radio. Salvación de CON: 8d8 necrótico, mitad con éxito. +2d8 por nivel.' },
+    { id:'otilukes-freezing-sphere-24', name:'Otiluke\'s Freezing Sphere', level:6, castTime:'Acción', range:'90 m', duration:'Inst.', concentration:false, combat:true, desc:'Esfera de 18 m de radio. Salvación de CON: 10d6 frío, mitad con éxito. Congela el agua. Puedes guardar el globo hasta 1 min. +1d6 por nivel.' },
+    { id:'summon-fiend-24', name:'Summon Fiend', level:6, castTime:'Acción', range:'27 m', duration:'1 h', concentration:true, combat:true, desc:'Invocas un espíritu infernal (demonio, diablo o yugoloth) que obedece tus órdenes y actúa justo después de ti.' },
+    { id:'tashas-bubbling-cauldron-24', name:'Tasha\'s Bubbling Cauldron', level:6, castTime:'Acción', range:'1,5 m', duration:'10 min', concentration:false, combat:false, desc:'Caldero con una poción común o poco común a tu elección. Con Acción adicional se saca una; da tantas como tu mod. de conjuro.' },
+    { id:'delayed-blast-fireball-24', name:'Delayed Blast Fireball', level:7, castTime:'Acción', range:'45 m', duration:'1 min', concentration:true, combat:true, desc:'Cuenta que explota al terminar: esfera de 6 m de radio, salvación de DES, 12d6 fuego y +1d6 al final de cada turno tuyo; mitad con éxito. +1d6 por nivel.' },
+    { id:'etherealness-24', name:'Etherealness', level:7, castTime:'Acción', range:'Uno mismo', duration:'Hasta 8 h', concentration:false, combat:false, desc:'Entras al Etéreo Fronterizo. Ves el plano de origen en gris hasta 18 m. Con espacio mayor, hasta 3 criaturas por nivel sobre 7.' },
+    { id:'finger-of-death-24', name:'Finger of Death', level:7, castTime:'Acción', range:'18 m', duration:'Inst.', concentration:false, combat:true, desc:'Salvación de CON: 7d8+30 necrótico, mitad con éxito. Un humanoide muerto así se alza como zombi a tus órdenes.' },
+    { id:'forcecage-24', name:'Forcecage', level:7, castTime:'Acción', range:'30 m', duration:'1 h', concentration:true, combat:true, desc:'Prisión de fuerza: jaula de hasta 6 m o caja de hasta 3 m. Para salir con teletransporte hay que superar una salvación de CAR.' },
+    { id:'prismatic-spray-24', name:'Prismatic Spray', level:7, castTime:'Acción', range:'18 m', duration:'Inst.', concentration:false, combat:true, desc:'Cono de 18 m. Salvación de DES. 1d8 por objetivo: 1 a 5, 12d6 de fuego, ácido, relámpago, veneno o frío (mitad con éxito); 6, Apresado y luego Petrificado; 7, Cegado y otro plano; 8, dos rayos.' },
+    { id:'teleport-24', name:'Teleport', level:7, castTime:'Acción', range:'3 m', duration:'Inst.', concentration:false, combat:false, desc:'Llevas hasta 8 criaturas voluntarias o un objeto Grande a un destino que conoces del mismo plano. El DM tira en la tabla según tu familiaridad.' },
+    { id:'demiplane-24', name:'Demiplane', level:8, castTime:'Acción', range:'18 m', duration:'1 h', concentration:false, combat:false, desc:'Puerta de sombra a una sala vacía de 9 m. Al terminar, lo de adentro se queda. Puedes volver a un semiplano ya creado.' },
+    { id:'dominate-monster-24', name:'Dominate Monster', level:8, castTime:'Acción', range:'18 m', duration:'1 h', concentration:true, combat:true, desc:'Salvación de SAB o Hechizado y bajo tus órdenes telepáticas. Ventaja si están peleando contra él. Repite al recibir daño. Con espacio de nivel 9, hasta 8 h.' },
+    { id:'glibness-24', name:'Glibness', level:8, castTime:'Acción', range:'Uno mismo', duration:'1 h', concentration:false, combat:false, desc:'En pruebas de CAR puedes cambiar el resultado del dado por 15. La magia que detecta mentiras te da por veraz.' },
+    { id:'power-word-stun-24', name:'Power Word Stun', level:8, castTime:'Acción', range:'18 m', duration:'Inst.', concentration:false, combat:true, desc:'Con 150 PG o menos queda Aturdido (salvación de CON al final de cada turno suyo). Con más, su velocidad es 0 hasta tu próximo turno.' },
+    { id:'astral-projection-24', name:'Astral Projection', level:9, castTime:'1 h', range:'3 m', duration:'Hasta disiparlo', concentration:false, combat:false, desc:'Tú y hasta 8 criaturas voluntarias proyectan su cuerpo al Plano Astral. El cordón de plata los une al cuerpo real.' },
+    { id:'gate-24', name:'Gate', level:9, castTime:'Acción', range:'18 m', duration:'1 min', concentration:true, combat:false, desc:'Portal de 1,5 a 6 m a un punto preciso de otro plano. Si nombras a una criatura de ese plano, la trae a tu lado.' },
+    { id:'imprisonment-24', name:'Imprisonment', level:9, castTime:'1 min', range:'9 m', duration:'Hasta disiparlo', concentration:false, combat:false, desc:'Salvación de SAB o encarcelado sin envejecer ni comer (enterrado, encadenado, semiplano, miniatura o dormido). Con éxito, inmune 24 h.' },
+    { id:'meteor-swarm-24', name:'Meteor Swarm', level:9, castTime:'Acción', range:'1,6 km', duration:'Inst.', concentration:false, combat:true, desc:'Cuatro esferas de 12 m de radio. Salvación de DES: 20d6 fuego + 20d6 contundente, mitad con éxito. Solo cuenta una esfera por criatura.' },
+    { id:'power-word-kill-24', name:'Power Word Kill', level:9, castTime:'Acción', range:'18 m', duration:'Inst.', concentration:false, combat:true, desc:'Con 100 PG o menos, muere. Con más, recibe 12d12 psíquico.' },
+    { id:'time-stop-24', name:'Time Stop', level:9, castTime:'Acción', range:'Uno mismo', duration:'Inst.', concentration:false, combat:true, desc:'Juegas 1d4+1 turnos seguidos. Termina si afectas a otra criatura o te alejas más de 300 m.' },
+    { id:'true-polymorph-24', name:'True Polymorph', level:9, castTime:'Acción', range:'9 m', duration:'1 h', concentration:true, combat:true, desc:'Transformas una criatura u objeto en otra cosa. Si no quiere, salvación de SAB. Gana PG temporales iguales a los de la nueva forma. Con la concentración completa dura hasta disiparlo.' },
+    { id:'weird-24', name:'Weird', level:9, castTime:'Acción', range:'36 m', duration:'1 min', concentration:true, combat:true, desc:'Esfera de 9 m de radio. Salvación de SAB: 10d10 psíquico y Asustado, mitad con éxito. Al final de cada turno repite: 5d10 si falla.' },
+    { id:'wish-24', name:'Wish', level:9, castTime:'Acción', range:'Uno mismo', duration:'Inst.', concentration:false, combat:true, desc:'Duplicas cualquier conjuro de nivel 8 o menos sin requisitos, o logras otro efecto. Ese otro uso te desgasta y puede quitarte Wish para siempre.' },
+    { id:'evard-s-black-tentacles-24', name:'Evard\'s Black Tentacles', level:4, castTime:'Acción', range:'27 m', duration:'1 min', concentration:true, combat:true, desc:'Cuadrado de 6 m de terreno difícil. Salvación de FUE al aparecer, entrar o terminar ahí (1 vez por turno): 3d6 contundente y Apresado. Se sale con una acción y Atletismo contra tu CD.' },
+    { id:'summon-construct-24', name:'Summon Construct', level:4, castTime:'Acción', range:'27 m', duration:'1 h', concentration:true, combat:true, desc:'Invocas un espíritu constructo (arcilla, metal o piedra) que obedece tus órdenes y actúa justo después de ti.' },
+    { id:'rary-s-telepathic-bond-24', name:'Rary\'s Telepathic Bond', level:5, castTime:'Acción', range:'9 m', duration:'1 h', concentration:false, combat:false, desc:'Hasta 8 criaturas voluntarias hablan por telepatía a cualquier distancia del mismo plano, aunque no compartan idioma.' },
+    { id:'wall-of-force-24', name:'Wall of Force', level:5, castTime:'Acción', range:'36 m', duration:'10 min', concentration:true, combat:true, desc:'Muro invisible de fuerza: 10 paneles de 3 m o cúpula de hasta 3 m de radio. Nada físico lo cruza e inmune a todo daño. Disintegrate lo destruye.' },
+    { id:'summon-dragon-24', name:'Summon Dragon', level:5, castTime:'Acción', range:'18 m', duration:'1 h', concentration:true, combat:true, desc:'Invocas un espíritu dracónico que obedece tus órdenes y actúa justo después de ti.' },
+  ];
+  // Lo que faltaba en las listas de Hechicero y Brujo del PHB 2024. Se toma la ficha que ya
+  // exista en otra clase para que las correcciones de texto lleguen a todas.
+  Object.entries({
+    'Hechicero': "Blight|Cloudkill|Earthquake|Fire Storm|Flame Blade|Ice Storm|Incendiary Cloud|Insect Plague|Move Earth|Plane Shift|Protection from Energy|Reverse Gravity|Seeming|Sleet Storm|Sunbeam|Sunburst|Teleportation Circle|Vampiric Touch|Water Breathing|Arcane Gate|Circle of Death|Delayed Blast Fireball|Demiplane|Dominate Monster|Etherealness|Finger of Death|Gate|Meteor Swarm|Otiluke's Freezing Sphere|Power Word Kill|Power Word Stun|Prismatic Spray|Teleport|Time Stop|Wish",
+    'Brujo': "Bane|Befuddlement|Blade Ward|Blight|Charm Monster|Charm Person|Cloud of Daggers|Comprehend Languages|Create Undead|Crown of Madness|Darkness|Detect Magic|Expeditious Retreat|Eyebite|Fly|Foresight|Friends|Gaseous Form|Illusory Script|Invisibility|Magic Circle|Major Image|Mind Sliver|Mind Spike|Mirror Image|Mislead|Planar Binding|Plane Shift|Prestidigitation|Protection from Evil and Good|Ray of Enfeeblement|Remove Curse|Speak with Animals|Summon Aberration|Summon Fey|Summon Undead|Tasha's Hideous Laughter|Teleportation Circle|Thunderclap|Tongues|True Seeing|Unseen Servant|Vampiric Touch|Witch Bolt|Arcane Gate|Armor of Agathys|Astral Projection|Circle of Death|Contact Other Plane|Demiplane|Dominate Monster|Enthrall|Etherealness|Finger of Death|Forcecage|Gate|Glibness|Imprisonment|Jallarzi's Storm of Radiance|Power Word Kill|Power Word Stun|Summon Fiend|Tasha's Bubbling Cauldron|True Polymorph|Weird",
+  }).forEach(([clase, nombres]) => {
+    const tiene = new Set(CLASE_SPELLS[clase].map(x => _nombreLimpio(x.name)));
+    nombres.split('|').filter(n => !tiene.has(n.toLowerCase())).forEach(n => {
+      const sp = CONJUROS_2024.find(x => x.name === n) || buscarConjuroPorNombre(n);
+      if (sp) CLASE_SPELLS[clase].push({ ...sp });
+    });
+    CLASE_SPELLS[clase].sort((a, b) => a.level - b.level);
+  });
+
+  /* Conjuros que puede elegir el personaje: la lista de su clase y, en multiclase, la de
+     las otras clases lanzadoras. Cada clase aporta solo hasta el nivel que alcanzaría
+     sola (PHB 2024: se preparan como si fueras de una sola clase). */
+  function catalogoDe(char) {
+    const base = CLASE_SPELLS[char.clase] || [], otras = clasesSecundarias(char).filter(x => CLASE_SPELLS[x.name]);
+    if (!otras.length) return base;
+    const out = [], vistos = new Set();
+    [[char.clase, char.nivel || 1], ...otras.map(x => [x.name, x.level])].forEach(([clase, nivel]) => {
+      const max = _maxSpellLevelAt(clase, nivel, char);
+      (CLASE_SPELLS[clase] || []).forEach(sp => {
+        const k = _nombreLimpio(sp.name);
+        if (sp.level > max || vistos.has(k)) return;
+        vistos.add(k); out.push(sp);
+      });
+    });
+    return out;
+  }
+
+  // Nivel de conjuro más alto que puede preparar, contando cada clase por separado
+  function maxNivelConjuro(char) {
+    return Math.max(_maxSpellLevelAt(char.clase, char.nivel || 1, char), ...clasesSecundarias(char).map(x => _maxSpellLevelAt(x.name, x.level, char)));
   }
 
   // ── applyRaza: aplica rasgos de raza al objeto personaje ─────────────────
@@ -5828,20 +5965,23 @@ const Characters = (() => {
   }
 
   // ── applySubclase: aplica recureres y features de subclase al personaje ─────
-  function applySubclase(char, subclaseName) {
+  function applySubclase(char, subclaseName, claseSec) {
     if (!subclaseName) return char;
     const sub = SUBCLASES_CONFIG[subclaseName];
     if (!sub) return char;
+    const eraDraconico = esDraconico(char);
 
-    char.subclase = subclaseName;
-
-    // Actualizar classes[0].subclass también
-    if (char.classes && char.classes.length > 0) {
-      char.classes[0].subclass = subclaseName;
+    // En una clase secundaria la subclase vive solo en classes[], con el nivel de esa clase
+    const sec = claseSec && clasesSecundarias(char).find(x => x.name === claseSec);
+    if (sec) sec.subclass = subclaseName;
+    else {
+      char.subclase = subclaseName;
+      if (char.classes && char.classes.length > 0) char.classes[0].subclass = subclaseName;
     }
+    _pgDraconico(char, eraDraconico);
 
     // Aplicar recureres de subclase (merge: actualizar existentes, agregar nuevos)
-    const nivel = char.nivel || 1;
+    const nivel = sec ? sec.level : (char.nivel || 1);
     const newResrcs = sub.resources(nivel, char);
     newResrcs.forEach(r => {
       const existing = (char.resources || []).find(e => e.id === r.id);
@@ -5966,7 +6106,9 @@ const Characters = (() => {
     // Para la lista inicial de hechizos: incluir todos los de nivel 1+,
     // pero para cantrips solo hasta el máximo de la tabla (los primeros N del catálogo)
     // El Pícaro no lanza hasta ser Arcane Trickster (nv3): parte sin conjuros.
-    const allCatalogSpells = claseNombre === 'Pícaro' ? [] : (CLASE_SPELLS[claseNombre] || []);
+    // Hechicero, Brujo y Bardo eligen los suyos uno a uno (getPendingChoices): antes
+    // partían con la lista entera y el selector quedaba vacío.
+    const allCatalogSpells = (claseNombre === 'Pícaro' || cfg.knownCaster) ? [] : (CLASE_SPELLS[claseNombre] || []);
     const maxCantrips = (() => {
       const c = CLASES_CONFIG[claseNombre];
       if (c && c.cantripsKnown) return c.cantripsKnown[Math.min(nivel - 1, 19)];
@@ -6037,6 +6179,7 @@ const Characters = (() => {
       entities:         [],
       sessions:         [],
       choices:          {},
+      ...(cfg.knownCaster ? { eleccionesPorHacer: true } : {}), // que Storage no las dé por hechas
 
       _dataVersion: 12,
       createdAt:    new Date().toISOString(),
@@ -6058,12 +6201,9 @@ const Characters = (() => {
   // Dwarven Toughness). Por eso NO se vuelve a sumar acá: hacerlo lo duplicaría.
   // Al saltar varios niveles de golpe el usuario ajusta el total a mano.
   function applyLevelUp(char, newLevel, hpGained) {
-    const subidos = Math.max(0, newLevel - (char.nivel || 1));
     char.nivel = newLevel;
     char.hp.max += hpGained;
     char.hp.current = Math.min(char.hp.current + hpGained, char.hp.max);
-    char.hitDice.max = newLevel;
-    char.hitDice.current = Math.min(char.hitDice.current + subidos, newLevel);
 
     // Sincronizar classes[0].level con el nivel principal
     if (!char.classes || !char.classes.length) {
@@ -6071,6 +6211,9 @@ const Characters = (() => {
     } else {
       char.classes[0].level = newLevel;
     }
+    const dadosAntes = char.hitDice.max || 0;
+    char.hitDice.max = nivelTotal(char);
+    char.hitDice.current = Math.min(char.hitDice.current + Math.max(0, char.hitDice.max - dadosAntes), char.hitDice.max);
 
     // Actualizar spell slots (usa multiclase si hay varias clases)
     const newSlots = calcMulticlassSlots(char.classes);
@@ -6363,15 +6506,15 @@ const Characters = (() => {
 
   const HECHICERO_SUBCLASES = [
     // PHB
-    { id:'sub-draconic-bloodline',   name:'Draconic Bloodline',          desc:'Origen dracónico: AC natural, resistencia elemental, alas nv14.' },
+    { id:'sub-draconic-bloodline',   name:'Draconic Bloodline',          desc:'Draconic Sorcery (2024): +PG, CA 10 + DES + CAR, conjuros dracónicos, alas en nv14.' },
     { id:'sub-wild-magic',           name:'Wild Magic',                  desc:'Magia impredecible: Wild Surge, Tides of Chaos, Bend Luck.' },
     // Xanathar's
     { id:'sub-divine-soul',          name:'Divine Soul',                 desc:'Conjuros de Clérigo, Favored by the Gods (+2d4 a tiradas), Otherworldly Wings.' },
     { id:'sub-shadow-magic',         name:'Shadow Magic',                desc:'Eyes of the Dark (Darkness gratis), Strength of the Grave, Hound of Ill Omen.' },
     { id:'sub-storm-sorcery',        name:'Storm Sorcery',               desc:'Viento y trueno: movimiento volador, daño de rayo extra, Heart of the Storm.' },
     // Tasha's
-    { id:'sub-aberrant-mind',        name:'Aberrant Mind',               desc:'Psionic Spells (telepathic), Telepathic Speech, Warping Implosion. Mente aberrante.' },
-    { id:'sub-clockwork-soul',       name:'Clockwork Soul',              desc:'Clockwork Spells, Restore Balance, Bulwark of Law, Trance of Order.' },
+    { id:'sub-aberrant-mind',        name:'Aberrant Mind',               desc:'Telepatía, Psionic Spells, Psionic Sorcery, Warping Implosion.' },
+    { id:'sub-clockwork-soul',       name:'Clockwork Soul',              desc:'Clockwork Spells, Restore Balance, Bastion of Law, Trance of Order.' },
     // 2024 PHB
     { id:'sub-lunar-sorcery',        name:'Lunar Sorcery',               desc:'Lunar Embodiment (conjuros lunares), Moon Fire, Waxing and Waning.' },
   ];
@@ -6398,8 +6541,8 @@ const Characters = (() => {
   const BRUJO_SUBCLASES = [
     // PHB
     { id:'sub-the-fiend',            name:'The Fiend',                   desc:'Temp HP al matar, resistencias del averno, Hurl Through Hell.' },
-    { id:'sub-the-great-old-one',    name:'The Great Old One',           desc:'Telepatía, Entropic Ward, Thought Shield, Create Thrall.' },
-    { id:'sub-the-archfey',          name:'The Archfey',                 desc:'Fey Presence, teletransporte de niebla, Beguiling Defenses.' },
+    { id:'sub-the-great-old-one',    name:'The Great Old One',           desc:'Telepatía, daño psíquico, Clairvoyant Combatant, Thought Shield, Create Thrall.' },
+    { id:'sub-the-archfey',          name:'The Archfey',                 desc:'Misty Step gratis con efectos, Misty Escape, Beguiling Defenses.' },
     // Xanathar's
     { id:'sub-the-hexblade',         name:'The Hexblade',                desc:'Hexblade\'s Curse (+PB a golpes), Hex Warrior (CAR en armas), Accursed Specter.' },
     { id:'sub-the-celestial',        name:'The Celestial',               desc:'Healing Light (pool de d6), Radiant Soul, Celestial Resilience, Searing Vengeance.' },
@@ -6531,16 +6674,16 @@ const Characters = (() => {
 
   // ── METAMAGIC_OPTIONS: opciones de Metamagia para el Hechicero ───────────
   const METAMAGIC_OPTIONS = [
-    { id:'mm-careful',     name:'Careful Spell',     desc:'Gastas 1 Sorcery Point. Criaturas elegidas automáticamente superan el save del hechizo.' },
-    { id:'mm-distant',     name:'Distant Spell',      desc:'Gastas 1 SP. Duplica el alcance del hechizo (de toque → 9 m).' },
-    { id:'mm-empowered',   name:'Empowered Spell',   desc:'Gastas 1 SP. Puedes relanzar hasta CHA dados de daño del hechizo; debes usar los nuevos resultados.' },
-    { id:'mm-extended',    name:'Extended Spell',     desc:'Gastas 1 SP. Duplica la duración del hechizo (máximo 24 h).' },
-    { id:'mm-heightened',  name:'Heightened Spell',  desc:'Gastas 3 SP. Un objetivo del hechizo tiene desventaja en su primera tirada de salvación.' },
-    { id:'mm-quickened',   name:'Quickened Spell',   desc:'Gastas 2 SP. Cambia el tiempo de lanzamiento de Acción a Acción Bonus.' },
-    { id:'mm-seeking',     name:'Seeking Spell',      desc:'Gastas 2 SP. Si fallas un ataque de hechizo, puedes relanzar el dado de ataque una vez.' },
-    { id:'mm-subtle',      name:'Subtle Spell',       desc:'Gastas 1 SP. El hechizo no requiere componentes verbales ni somáticos.' },
-    { id:'mm-transmuted',  name:'Transmuted Spell',  desc:'Gastas 1 SP. Cambia el tipo de daño del hechizo (ácido, frío, fuego, relámpago, veneno, trueno).' },
-    { id:'mm-twinned',     name:'Twinned Spell',      desc:'Gastas SP igual al nivel del hechizo (mín 1). Afecta a un segundo objetivo que no estaba en el rango original.' },
+    { id:'mm-careful', name:'Careful Spell', desc:'1 punto. Eliges hasta tu mod. de CAR criaturas (mín. 1): superan la salvación del conjuro y no reciben daño si con éxito recibirían la mitad.' },
+    { id:'mm-distant', name:'Distant Spell', desc:'1 punto. Duplicas el alcance (de 1,5 m o más), o un conjuro de Toque pasa a 9 m.' },
+    { id:'mm-empowered', name:'Empowered Spell', desc:'1 punto. Repites hasta tu mod. de CAR dados de daño (mín. 1) y usas los nuevos. Se puede sumar a otra Metamagia.' },
+    { id:'mm-extended', name:'Extended Spell', desc:'1 punto. Duplicas una duración de 1 minuto o más (máx. 24 h) y tienes ventaja en las salvaciones para mantener su concentración.' },
+    { id:'mm-heightened', name:'Heightened Spell', desc:'2 puntos. Un objetivo tiene desventaja en las salvaciones contra el conjuro.' },
+    { id:'mm-quickened', name:'Quickened Spell', desc:'2 puntos. Un conjuro de Acción pasa a Acción adicional. No puedes si ya lanzaste un conjuro de nivel 1+ este turno, ni lanzar otro de nivel 1+ después.' },
+    { id:'mm-seeking', name:'Seeking Spell', desc:'1 punto. Si fallas el ataque del conjuro, repites el d20 y usas el nuevo. Se puede sumar a otra Metamagia.' },
+    { id:'mm-subtle', name:'Subtle Spell', desc:'1 punto. Sin componentes verbales, somáticos ni materiales, salvo los que se consumen o tienen costo.' },
+    { id:'mm-transmuted', name:'Transmuted Spell', desc:'1 punto. Cambias el tipo de daño por otro entre ácido, frío, fuego, relámpago, veneno y trueno.' },
+    { id:'mm-twinned', name:'Twinned Spell', desc:'1 punto. Si el conjuro suma un objetivo al lanzarlo con un espacio mayor (p. ej. Charm Person), su nivel efectivo sube en 1.' },
   ];
 
   const CHOICES_CONFIG = {
@@ -6658,11 +6801,11 @@ const Characters = (() => {
       { id:'asi-19', level:19, type:'asi', label:'Ability Score Improvement' },
     ],
     'Hechicero': [
-      { id:'subclase-1', level:1, type:'pick1', label:'Sorcerous Origin (Subclase)',
+      { id:'subclase-1', level:3, type:'pick1', label:'Sorcerer Subclass (Subclase)',
         prompt:'Elige tu origen arcano:',
         options: HECHICERO_SUBCLASES,
         appliesSubclass: true },
-      { id:'metamagic-3',  level:3,  type:'pickMultiple', count:2, label:'Metamagic (elige 2)',
+      { id:'metamagic-3',  level:2,  type:'pickMultiple', count:2, label:'Metamagic (elige 2)',
         prompt:'Elige 2 opciones de Metamagia. Aparecerán en tus Habilidades:',
         options: METAMAGIC_OPTIONS },
       { id:'asi-4',  level:4,  type:'asi', label:'Ability Score Improvement' },
@@ -6732,7 +6875,7 @@ const Characters = (() => {
       { id:'asi-19', level:19, type:'asi', label:'Ability Score Improvement' },
     ],
     'Brujo': [
-      { id:'subclase-1', level:1, type:'pick1', label:'Otherworldly Patron (Subclase)',
+      { id:'subclase-1', level:3, type:'pick1', label:'Warlock Subclass (Subclase)',
         prompt:'Elige tu patrón sobrenatural:',
         options: BRUJO_SUBCLASES,
         appliesSubclass: true },
@@ -6981,6 +7124,79 @@ const Characters = (() => {
     return cambio;
   }
 
+  // Conjuros y trucos que una clase de lista conocida gana entre dos niveles
+  function _eleccionesConjuros(clase, prevLevel, targetLevel, existing, sufijo) {
+    const cfg = CLASES_CONFIG[clase], spellChoices = [];
+    for (let lvl = prevLevel + 1; lvl <= targetLevel; lvl++) {
+      const shouldKnow    = cfg.spellsKnown    ? cfg.spellsKnown[Math.min(lvl - 1, 19)]    : 0;
+      const shouldCantrip = cfg.cantripsKnown  ? cfg.cantripsKnown[Math.min(lvl - 1, 19)]  : 0;
+      const prevShouldKnow    = cfg.spellsKnown   && lvl > 1 ? cfg.spellsKnown[Math.min(lvl - 2, 19)]   : 0;
+      const prevShouldCantrip = cfg.cantripsKnown && lvl > 1 ? cfg.cantripsKnown[Math.min(lvl - 2, 19)] : 0;
+
+      // ¿Gana hechizos nuevos en este nivel? (puede ganar más de 1, ej. Bardo nv10 gana 2)
+      const gainedSpells = shouldKnow - prevShouldKnow;
+      if (gainedSpells > 0) {
+        const maxSpellLvl = _maxSpellLevelAt(clase, lvl);
+        for (let pick = 1; pick <= gainedSpells; pick++) {
+          const spellChoiceId = gainedSpells > 1 ? `spellPick-${lvl}-${pick}${sufijo}` : `spellPick-${lvl}${sufijo}`;
+          if (!existing[spellChoiceId]) {
+            const suffix = gainedSpells > 1 ? ` (${pick}/${gainedSpells})` : '';
+            spellChoices.push({
+              id:      spellChoiceId,
+              level:   lvl,
+              type:    'spellPick',
+              label:   `Nuevo Hechizo — ${sufijo ? clase + ' ' : 'Nivel '}${lvl}${suffix}`,
+              prompt:  `Elige un hechizo nuevo (hasta nivel ${maxSpellLvl})${suffix}:`,
+              clase:   clase,
+              maxSpellLevel: maxSpellLvl,
+            });
+          }
+        }
+      }
+      // ¿Gana un cantrip nuevo en este nivel?
+      const gainedCantrips = shouldCantrip - prevShouldCantrip;
+      if (gainedCantrips > 0) {
+        for (let pick = 1; pick <= gainedCantrips; pick++) {
+          const cantripChoiceId = gainedCantrips > 1 ? `cantripPick-${lvl}-${pick}${sufijo}` : `cantripPick-${lvl}${sufijo}`;
+          if (!existing[cantripChoiceId]) {
+            const suffix = gainedCantrips > 1 ? ` (${pick}/${gainedCantrips})` : '';
+            spellChoices.push({
+              id:    cantripChoiceId,
+              level: lvl,
+              type:  'cantripPick',
+              label: `Nuevo Cantrip — ${sufijo ? clase + ' ' : 'Nivel '}${lvl}${suffix}`,
+              prompt:`Elige un cantrip nuevo${suffix}:`,
+              clase: clase,
+            });
+          }
+        }
+      }
+    }
+    // Mystic Arcanum (Brujo nv11/13/15/17): un conjuro de ese nivel exacto, sin gastar espacio
+    if (clase === 'Brujo') [[11, 6], [13, 7], [15, 8], [17, 9]].forEach(([lvl, n]) => {
+      const id = `arcano-${n}${sufijo}`;
+      if (lvl > prevLevel && lvl <= targetLevel && !existing[id]) spellChoices.push({ id, level: lvl, type: 'spellPick',
+        label: `Mystic Arcanum — nivel ${n}`, prompt: `Elige tu conjuro de nivel ${n} (1 vez por descanso largo, sin espacio):`,
+        clase, minSpellLevel: n, maxSpellLevel: n });
+    });
+    return spellChoices;
+  }
+
+  /* Elecciones de las otras clases en multiclase: subclase, Mejora, Metamagia y conjuros.
+     El id lleva '@Clase' para no chocar con el de la principal ('asi-4@Brujo'). */
+  function _eleccionesSecundarias(char) {
+    const ya = char.choices || {};
+    return clasesSecundarias(char).flatMap(x => {
+      const suf = '@' + x.name, cfg = CLASES_CONFIG[x.name] || {};
+      const fijas = (CHOICES_CONFIG[x.name] || [])
+        .filter(c => c.level <= x.level && (c.appliesSubclass || c.type === 'asi' || c.id.startsWith('metamagic-')))
+        .filter(c => !(c.appliesSubclass && x.subclass))
+        .map(c => ({ ...c, id: c.id + suf, label: `${c.label} · ${x.name} ${c.level}` }))
+        .filter(c => !ya[c.id]);
+      return [...fijas, ...(cfg.knownCaster ? _eleccionesConjuros(x.name, 0, x.level, ya, suf) : [])];
+    });
+  }
+
   function getPendingChoices(char, targetLevel, fromLevel) {
     const claseCfg = CHOICES_CONFIG[char.clase] || [];
     const existing = char.choices || {};
@@ -7008,61 +7224,17 @@ const Characters = (() => {
 
     // Para known casters (Hechicero, Bardo, Brujo): generar elecciones de hechizo por nivel
     const cfg = CLASES_CONFIG[char.clase];
-    if (!cfg || !cfg.knownCaster) return staticChoices;
+    const secundarias = _eleccionesSecundarias(char);
+    if (!cfg || !cfg.knownCaster) return [...staticChoices, ...secundarias];
 
-    const spellChoices = [];
     // fromLevel puede pasarse explícitamente (cuando char.nivel ya fue actualizado por applyLevelUp)
     const prevLevel = (fromLevel !== undefined ? fromLevel : (char.nivel || 1));
 
-    for (let lvl = prevLevel + 1; lvl <= targetLevel; lvl++) {
-      const shouldKnow    = cfg.spellsKnown    ? cfg.spellsKnown[Math.min(lvl - 1, 19)]    : 0;
-      const shouldCantrip = cfg.cantripsKnown  ? cfg.cantripsKnown[Math.min(lvl - 1, 19)]  : 0;
-      const prevShouldKnow    = cfg.spellsKnown    ? cfg.spellsKnown[Math.min(lvl - 2, 19)]    : 0;
-      const prevShouldCantrip = cfg.cantripsKnown  ? cfg.cantripsKnown[Math.min(lvl - 2, 19)]  : 0;
-
-      // ¿Gana hechizos nuevos en este nivel? (puede ganar más de 1, ej. Bardo nv10 gana 2)
-      const gainedSpells = shouldKnow - prevShouldKnow;
-      if (gainedSpells > 0) {
-        const maxSpellLvl = _maxSpellLevelAt(char.clase, lvl);
-        for (let pick = 1; pick <= gainedSpells; pick++) {
-          const spellChoiceId = gainedSpells > 1 ? `spellPick-${lvl}-${pick}` : `spellPick-${lvl}`;
-          if (!existing[spellChoiceId]) {
-            const suffix = gainedSpells > 1 ? ` (${pick}/${gainedSpells})` : '';
-            spellChoices.push({
-              id:      spellChoiceId,
-              level:   lvl,
-              type:    'spellPick',
-              label:   `Nuevo Hechizo — Nivel ${lvl}${suffix}`,
-              prompt:  `Elige un hechizo nuevo (hasta nivel ${maxSpellLvl})${suffix}:`,
-              clase:   char.clase,
-              maxSpellLevel: maxSpellLvl,
-            });
-          }
-        }
-      }
-      // ¿Gana un cantrip nuevo en este nivel?
-      const gainedCantrips = shouldCantrip - prevShouldCantrip;
-      if (gainedCantrips > 0) {
-        for (let pick = 1; pick <= gainedCantrips; pick++) {
-          const cantripChoiceId = gainedCantrips > 1 ? `cantripPick-${lvl}-${pick}` : `cantripPick-${lvl}`;
-          if (!existing[cantripChoiceId]) {
-            const suffix = gainedCantrips > 1 ? ` (${pick}/${gainedCantrips})` : '';
-            spellChoices.push({
-              id:    cantripChoiceId,
-              level: lvl,
-              type:  'cantripPick',
-              label: `Nuevo Cantrip — Nivel ${lvl}${suffix}`,
-              prompt:`Elige un cantrip nuevo${suffix}:`,
-              clase: char.clase,
-            });
-          }
-        }
-      }
-    }
+    const spellChoices = _eleccionesConjuros(char.clase, prevLevel, targetLevel, existing, '');
 
     // Intercalar en el orden correcto: primero los estáticos (si aplican a ese nivel),
     // luego los de hechizo, para que las subclases y ASIs salgan antes que los hechizos.
-    return [...staticChoices, ...spellChoices];
+    return [...staticChoices, ...spellChoices, ...secundarias];
   }
 
   // Aplica una elección al char object
@@ -7084,7 +7256,7 @@ const Characters = (() => {
 
   function ajustarHPPorCON(char, conAntes) {
     if (!char || !char.stats || !char.hp || conAntes == null) return 0;
-    const delta = (calcMod(char.stats.con) - calcMod(conAntes)) * (char.nivel || 1);
+    const delta = (calcMod(char.stats.con) - calcMod(conAntes)) * nivelTotal(char);
     if (!delta) return 0;
     char.hp.max = Math.max(1, char.hp.max + delta);
     // Ganar HP máximo también sube el actual; perderlo solo lo recorta.
@@ -7118,7 +7290,7 @@ const Characters = (() => {
         // Buscar el feat en el catálogo general
         const featDef = GENERAL_FEATS.find(f => f.id === value.featId);
         if (featDef) {
-          const source = `Feat · Nivel ${choiceId.replace('asi-', '')}`;
+          const source = `Feat · Nivel ${choiceId.replace('asi-', '').replace('@', ' de ')}`;
           const feature = {
             id:       value.featId + '-' + choiceId,
             name:     featDef.name,
@@ -7191,7 +7363,7 @@ const Characters = (() => {
 
     // Si es metamagia (pickMultiple con ids de METAMAGIC_OPTIONS), agregar features
     if (choiceId.startsWith('metamagic-') && Array.isArray(value)) {
-      const levelNum = choiceId.replace('metamagic-', '');
+      const levelNum = choiceId.replace('metamagic-', '').replace('@', ' de ');
       if (!char.features) char.features = [];
       value.forEach(mmId => {
         const mmDef = METAMAGIC_OPTIONS.find(m => m.id === mmId);
@@ -7214,19 +7386,20 @@ const Characters = (() => {
     }
 
     // Si es elección de hechizo (spellPick / cantripPick), agregar spell al personaje
-    if ((choiceId.startsWith('spellPick-') || choiceId.startsWith('cantripPick-')) && value && typeof value === 'object') {
+    if (/^(spellPick|cantripPick|arcano)-/.test(choiceId) && value && typeof value === 'object') {
       // value = objeto spell del catálogo (con id, name, level, etc.)
       if (!char.spells) char.spells = [];
       if (!char.spells.find(s => s.id === value.id)) {
-        char.spells.push({ ...value });
+        char.spells.push({ ...value, ...(choiceId.startsWith('arcano-') ? { domain: true, alwaysLabel: 'Mystic Arcanum' } : {}) });
       }
     }
 
     // Si aplica subclase (choice de tipo pick1 con appliesSubclass:true)
     // value es el id del option elegido (ej: 'sub-battle-master')
     // Buscamos el nombre real en las listas de subclases
-    const claseCfg = CHOICES_CONFIG[char.clase] || [];
-    const choiceDef = claseCfg.find(c => c.id === choiceId);
+    const [idBase, claseSec] = choiceId.split('@');
+    const claseCfg = CHOICES_CONFIG[claseSec || char.clase] || [];
+    const choiceDef = claseCfg.find(c => c.id === idBase);
     if (choiceDef && choiceDef.appliesSubclass && typeof value === 'string') {
       const allSubclaseLists = [GUERRERO_SUBCLASES, EXPLORADOR_SUBCLASES, PICARO_SUBCLASES, HECHICERO_SUBCLASES, MAGO_SUBCLASES, BRUJO_SUBCLASES, BARBARO_SUBCLASES, MONJE_SUBCLASES, PALADIN_SUBCLASES, BARDO_SUBCLASES, CLERIGO_SUBCLASES, DRUIDA_SUBCLASES];
       let subclaseName = null;
@@ -7235,7 +7408,7 @@ const Characters = (() => {
         if (found) { subclaseName = found.name; break; }
       }
       if (!subclaseName) subclaseName = value; // fallback: usar el valor directo
-      applySubclase(char, subclaseName);
+      applySubclase(char, subclaseName, claseSec);
     }
 
     return char;
@@ -7806,6 +7979,13 @@ const Characters = (() => {
     categoriaArma, competenteConArma,
     applySubraza,
     applySubclase,
+    nivelTotal,
+    faltaParaMulticlase,
+    esDraconico,
+    pgFijosPorSubirOtras,
+    clasesSecundarias,
+    catalogoDe,
+    maxNivelConjuro,
     buildLursey,
     applyLevelUp, pgFijosPorSubir,
   };

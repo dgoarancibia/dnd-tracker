@@ -146,7 +146,7 @@ const ExportResumen = (() => {
       ['PG', `${(c.hp || {}).current ?? '—'}/${(c.hp || {}).max ?? '—'}`],
       ['Iniciativa', fmt(C.calcInit(c))],
       ['Velocidad', (c.velocidad || 30) + ' pies'],
-      ['Competencia', fmt(C.calcProfBonus(c.nivel || 1))],
+      ['Competencia', fmt(C.calcProfBonus(C.nivelTotal(c)))],
       ['Perc. pasiva', C.calcPercPasiva(c)],
     ];
     const w = (W - M * 2 - 5 * 6) / 6;
