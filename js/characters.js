@@ -146,10 +146,12 @@ const Characters = (() => {
     if (!esArcaneTrickster(char)) return [];
     const max = AT_TRUCOS[Math.min(char.nivel || 1, 20) - 1];
     const tiene = (char.spells || []).filter(s => s.level === 0 && !s.cantrip_subclass && !s.cantrip_racial && !s.mi).length;
-    const l = [];
+    const l = [], ch = char.choices || {};
+    // Un truco elegido que ahora da la especie (Prestidigitation de alto elfo) libera su lugar
+    const liberado = Object.keys(ch).some(k => /^cantripPick-at-/.test(k) && ch[k] && (char.spells || []).some(s => s.id === ch[k].id && s.linaje));
     for (let n = tiene + 1; n <= max; n++) {
       const id = `cantripPick-at-${n}`;
-      if (!(char.choices || {})[id]) l.push({ id, level: n > 2 ? 10 : 3, type: 'cantripPick', clase: 'Pícaro',
+      if (!ch[id] || liberado) l.push({ id, level: n > 2 ? 10 : 3, type: 'cantripPick', clase: 'Pícaro',
         label: `Truco de Mago (${n}/${max})`, prompt: `Arcane Trickster: elige un truco de la lista de Mago (${n}/${max}). Mage Hand ya lo tienes y no cuenta.` });
     }
     return l;
@@ -6870,6 +6872,8 @@ const Characters = (() => {
       { id:'asi-19', level:19, type:'asi', label:'Ability Score Improvement' },
     ],
     'Pícaro': [
+      { id:'picaro-idioma', level:1, type:'pickLanguages', count:1, label:"Thieves' Cant: idioma extra",
+        prompt:'Por ser Pícaro conoces la Jerga de Ladrones (ya agregada) y un idioma más a tu elección:' },
       { id:'expertise-1', level:1, type:'pickSkills', count:2, label:'Expertise inicial (×2)',
         prompt:'Elige 2 skills para tener Expertise:' },
       { id:'subclase-3',  level:3, type:'pick1',       label:'Subclase de Pícaro',
@@ -7292,6 +7296,15 @@ const Characters = (() => {
     char.spells.sort((a, b) => (a.level || 0) - (b.level || 0) || String(a.name || '').localeCompare(String(b.name || '')));
     return true;
   }
+  // Idiomas secretos de clase (nivel 1, también por multiclase)
+  function syncIdiomasDeClase(char) {
+    const clases = new Set([char.clase, ...clasesSecundarias(char).map(x => x.name)]);
+    if (!Array.isArray(char.languages)) char.languages = ['Común'];
+    const faltan = [['Pícaro', 'Jerga de Ladrones', /jerga|cant\b/i], ['Druida', 'Druídico', /dru[ií]dic/i]]
+      .filter(([cl, , re]) => clases.has(cl) && !char.languages.some(l => re.test(l)));
+    faltan.forEach(([, idioma]) => char.languages.push(idioma));
+    return faltan.length > 0;
+  }
   // Keen Senses (Elfo) y la característica de la magia de especie
   function eleccionesEspecie(char) {
     if (!MAGIA_ESPECIE[char.raza] || char.id === 'lursey-brumaclara') return [];
@@ -7459,7 +7472,7 @@ const Characters = (() => {
     if (deltaHP) char._ultimoAjusteHP = deltaHP;
 
     // Idiomas elegidos (Deft Explorer y futuras features que los den).
-    if (choiceId === 'deft-languages' && Array.isArray(value)) {
+    if (/^(deft-languages|picaro-idioma)(@|$)/.test(choiceId) && Array.isArray(value)) {
       if (!Array.isArray(char.languages)) char.languages = ['Común'];
       // Los placeholders de la especie ("Un idioma a elección") se
       // reemplazan por los elegidos en vez de quedar como texto muerto.
@@ -7803,6 +7816,57 @@ const Characters = (() => {
   const _SIMPLES_ES = /^(daga|garrote|gran garrote|hacha de mano|jabalina|martillo ligero|maza|bast[oó]n|hoz|lanza|ballesta ligera|dardo|arco corto|honda)\b(?! de guerra)/i;
   const _MARCIALES_ES = /^(espada larga|espada corta|cimitarra|estoque|arco largo|hacha de (batalla|guerra)|mangual|alabarda|guja|gran hacha|hacha grande|espad[oó]n|mandoble|lucero del alba|pica|tridente|pico de guerra|martillo de guerra|l[aá]tigo|maza de guerra|mazo|ballesta de mano|ballesta pesada|cerbatana|lanza de caballer[ií]a|mosquete|pistola)\b/i;
 
+  /* Categoría de la mochila según el nombre del objeto, o null si no se reconoce. */
+  const _CAT_POR_NOMBRE = [
+    [/^(flechas?|virotes?|balas?|agujas?|carcaj \()/i, 'Ammo'],
+    [/^(herramientas?|kit|útiles|utiles|instrumento|juego de azar|suministros)\b/i, 'Tool'],
+    [/^escudo\b/i, 'Equipment'],
+    [/^(cuero|cota|coraza|pieles|acolchada|armadura|media armadura|camisote|ropas?|vestiduras?|túnica|capa|disfraz)\b/i, 'Apparel'],
+    [/^(anillo con sello|perfume)\b/i, 'Valuable'],
+    [/^(raciones|ración)\b/i, 'Food'],
+    [/^(palanca|bolsa|carcaj|mochila|cuerda|símbolo|foco|orbe|bastón arcano|libro|botella|tinta|pluma|incienso|pala|olla|espejo|mapa|carta de gremio|pergamino de genealogía|mulas?|carro|amuleto de la suerte|cofre|manta|petate|antorcha|odre|yesquero|vela|campana|linterna|lámpara|frasco|rodamientos)\b/i, 'Adventuring gear'],
+  ];
+  function categoriaPorNombre(nombre) {
+    const n = String(nombre || '').trim();
+    const fijo = _CAT_POR_NOMBRE.find(([re]) => re.test(n));
+    if (fijo) return fijo[1];
+    const sing = n.replace(/^Hachas de mano/i, 'Hacha de mano').replace(/\s*\(\d+\)$/, '').replace(/^Bastón de cuarzo$/i, 'Bastón');
+    const tipo = categoriaArma({ name: sing });
+    if (!tipo) return null;
+    const base = _baseArma({ name: sing });
+    const lejos = base ? base.type === 'ranged' : /^(arco|ballesta|honda|dardo|cerbatana|mosquete|pistola)/i.test(sing);
+    return `Weapon - ${tipo} ${lejos ? 'ranged' : 'melee'}`;
+  }
+  /* Equipo inicial de clase y trasfondo: antes entraba todo como "Otro" y con la
+     cantidad en el nombre ("Daga (2)" ×1). Solo toca lo que sigue tal como lo
+     dejó el asistente; lo que ya tiene categoría no se cambia. */
+  function clasificarEquipoInicial(lista) {
+    if (!Array.isArray(lista)) return false;
+    const inicial = x => x && x.category === 'Other' && /^Equipo inicial de (clase|trasfondo)$/.test(x.desc || '');
+    let cambio = false;
+    for (let i = 0; i < lista.length; i++) {
+      const it = lista[i];
+      if (!inicial(it)) continue;
+      const cat = categoriaPorNombre(it.name);
+      if (!cat) continue;
+      cambio = true;
+      it.category = cat;
+      const fl = /^Carcaj \((\d+) flechas\)$/i.exec(it.name), n = /^(.*\S)\s*\((\d+)\)$/.exec(it.name);
+      if (fl) {
+        it.name = 'Flechas'; it.qty = (parseInt(it.qty) || 0) * +fl[1];
+        lista.splice(i + 1, 0, { id: it.id + '-carcaj', name: 'Carcaj', qty: 1, category: 'Adventuring gear', desc: it.desc, slot: 'bag' });
+      } else if (n) { it.name = n[1].replace(/^Hachas de mano$/i, 'Hacha de mano'); it.qty = (parseInt(it.qty) || 0) * +n[2]; }
+      // La misma cosa por clase y por trasfondo: una sola fila
+      const ya = lista.findIndex((x, j) => j < i && x && x.name === it.name && x.category === it.category && /^Equipo inicial de/.test(x.desc || '') && !x.equipped);
+      if (ya >= 0) {
+        lista[ya].qty = (parseInt(lista[ya].qty) || 0) + it.qty;
+        if (lista[ya].desc !== it.desc) lista[ya].desc = 'Equipo inicial de clase y trasfondo';
+        lista.splice(i, 1); i--;
+      }
+    }
+    return cambio;
+  }
+
   // 'simple' | 'martial' | null (no se sabe: arma inventada)
   function categoriaArma(w) {
     if (!w) return null;
@@ -8072,7 +8136,7 @@ const Characters = (() => {
     getMaxSpellLevel: _maxSpellLevelAt,
     createNew,
     buildDefaultChar,
-    getPendingChoices, trucosPendientesAT, eleccionesEspecie, syncMagiaEspecie, charParaConjuro, statEspecie,
+    getPendingChoices, trucosPendientesAT, eleccionesEspecie, syncMagiaEspecie, syncIdiomasDeClase, charParaConjuro, statEspecie,
     applyChoice,
     applyRaza,
     applyTrasfondo,
@@ -8094,7 +8158,7 @@ const Characters = (() => {
     getWeaponMasteryOptions,
     ajustarHPPorCON, partirNombre, featsDe, tieneFeat, tipoDañoArma, NOTA_DRAGONS_WRATH, desgloseCA, desgloseInit, textoDesglose, DRAGONS_WRATH_NIVELES, TIPOS_ALIENTO, esDragonsWrath, nivelDragonsWrath, aplicarNivelDragonsWrath,
     AMMO_TYPES, getAmmoType, getAmmoItem, normalizarMunicion, TERRENOS_TIERRA, buscarConjuroPorNombre, BESTIAS_WILD_SHAPE, formasConocidasWildShape, limiteWildShape, formasWildShapeDisponibles, formaWildShapeActiva,
-    PAQUETES_EQUIPO, contenidoPaquete, abrirPaquetes,
+    PAQUETES_EQUIPO, contenidoPaquete, abrirPaquetes, clasificarEquipoInicial, categoriaPorNombre, armaBase: _baseArma,
     categoriaArma, competenteConArma,
     applySubraza,
     applySubclase,

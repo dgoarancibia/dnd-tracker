@@ -923,18 +923,23 @@ const Mesa = (() => {
     }
     const cd = Characters.calcCD(c), atq = Characters.calcAtaqueBonus(c);
     const chip = (grupo, val, txt) => `<button class="mesa-chip ${st[grupo] === val ? 'on' : ''}" onclick="Mesa.filtrar('${grupo}','${val}')">${txt}</button>`;
-    const n = spells.filter(sp => preparado(c, sp)).length;
+    // Preparados (o conocidos) que cuentan contra el máximo: ni trucos ni los siempre preparados
+    const conoce = Characters.isKnownCaster(c), max = Characters.getPreparedMax(c) || 0;
+    const van = spells.filter(sp => sp.level > 0 && !sp.domain && !sp.mi && (conoce || (c.preparedToday || []).includes(sp.id))).length;
+    const falta = max - van, rot = conoce ? 'Conocidos' : 'Preparados';
+    const cuenta = max ? `<span class="mesa-lbl">${rot}</span><b class="mesa-gr">${van}/${max}</b>${falta ? `<span class="mesa-falta ${falta < 0 ? 'mas' : ''}">${falta > 0 ? `${falta === 1 ? 'falta' : 'faltan'} ${falta}` : `${-falta} de más`}</span>` : ''}` : '';
     return `
       <div class="mesa-grid">
         <div class="mesa-centro">
           ${_terreno(c)}
           <div class="mesa-card mesa-espacios"><span class="mesa-lbl">Espacios</span>${slots.join('') || '<span class="mesa-vacio">Sin espacios</span>'}
-            <span class="mc-esp"></span>${cd != null ? `<span class="mesa-lbl">CD</span><b class="mesa-gr">${cd}</b>` : ''}${atq != null ? `<span class="mesa-lbl">Ataque</span><b class="mesa-gr">${sg(atq)}</b>` : ''}</div>
+            ${cuenta}<span class="mc-esp"></span>${cd != null ? `<span class="mesa-lbl">CD</span><b class="mesa-gr">${cd}</b>` : ''}${atq != null ? `<span class="mesa-lbl">Ataque</span><b class="mesa-gr">${sg(atq)}</b>` : ''}</div>
           <div class="mesa-filtros">
-            ${chip('filtro', 'preparados', `Preparados (${n})`)}${chip('filtro', 'todos', `Todos (${spells.length})`)}<span class="mesa-vsep"></span>
+            ${chip('filtro', 'preparados', max ? `${rot} ${van}/${max}` : 'Preparados')}${chip('filtro', 'todos', `Todos (${spells.length})`)}<span class="mesa-vsep"></span>
             ${chip('tipo', 'action', 'Acción')}${chip('tipo', 'bonusAction', 'Adicional')}${chip('tipo', 'reaction', 'Reacción')}${chip('tipo', 'conc', 'Concentración')}${chip('tipo', 'ritual', 'Ritual')}
             <span class="mc-esp"></span><input class="mesa-buscar" id="mesaBuscar" placeholder="Buscar conjuro…" value="${esc(st.buscar)}" oninput="Mesa.buscar(this.value)">
           </div>
+          ${falta > 0 && !conoce && st.filtro === 'preparados' ? `<p class="mesa-vacio mesa-ayuda-prep">Te ${falta === 1 ? 'falta 1 conjuro' : `faltan ${falta} conjuros`} por preparar: abre «Todos» y toca el círculo de cada uno. Los trucos y los ◆ siempre preparados no cuentan.</p>` : ''}
           <div id="mesaLista">${_lista(c)}</div>
           <button class="mesa-link" onclick="Mesa.original('conjuros')">Abrir la vista completa de Conjuros (preparar o agregar) ▸</button>
         </div>

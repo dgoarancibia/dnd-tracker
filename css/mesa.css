@@ -277,6 +277,9 @@
 .mesa-terreno { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 10px; padding: 10px 16px; margin-bottom: 10px; }
 .mesa-terreno small { color: var(--text-muted); font-size: 12px; flex-basis: 100%; }
 .mesa-espacios { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 20px; padding: 12px 16px; }
+.mesa-falta { color: var(--text-muted); font-size: 12.5px; margin-left: -8px; }
+.mesa-falta.mas { color: var(--red-light); }
+.mesa-ayuda-prep { margin: 0 0 6px; }
 .mesa-nv { display: flex; align-items: center; gap: 8px; }
 .mesa-nv b { font: 700 13px 'Cinzel', serif; color: var(--m-tx2); }
 .mesa-gr { font: 700 20px 'Cinzel', serif; color: var(--m-acento-2); margin-right: 8px; }
@@ -389,8 +392,9 @@
 .mesa-forma .mesa-mini { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 
 /* Pícaro: Ataque furtivo y Cunning Strike */
-.mesa-furtivo { display: flex; flex-direction: column; gap: 8px; }
-.mesa-furtivo-hd { display: flex; align-items: center; gap: 10px; }
+.mesa-furtivo { display: flex; flex-direction: column; gap: 10px; padding: 12px 14px; }
+.mesa-furtivo .mesa-rapidas { margin: 0; padding: 0; }
+.mesa-furtivo-hd { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .mesa-furtivo-hd .mesa-dmg { font-size: 26px; }
 .mesa-furtivo-hd small { flex: 1; color: var(--text-muted); font-size: 12px; }
 .mesa-furtivo-req { color: var(--text-muted); font-size: 12px; line-height: 1.35; }

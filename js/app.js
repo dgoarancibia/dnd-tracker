@@ -161,6 +161,7 @@ const App = (() => {
     // 0. Torvald se creó con la mochila cerrada: se abre en sus objetos.
     //    Solo él; los demás ya tienen su equipo cargado a mano.
     if (/^torvald/i.test(c.name || '') && Characters.abrirPaquetes(c.consumables)) changed = true;
+    if (Characters.clasificarEquipoInicial(c.consumables)) changed = true;
     if (Characters.normalizarMunicion(c.consumables)) changed = true;
     // 0a. Defense ahora suma solo en calcCA: el +1 manual que se cargaba a mano se quita una vez.
     //     Aztram cambió Defense por Dueling (2026-11-30) y su +1 manual quedó pegado: también se quita.
@@ -459,6 +460,7 @@ const App = (() => {
 
     if (Characters.syncConjurationAdept(c)) changed = true;
     if (Characters.syncMagiaEspecie(c)) changed = true;
+    if (Characters.syncIdiomasDeClase(c)) changed = true;
     if (_syncAlientoDW(c)) changed = true;
     return changed;
   }
@@ -5616,6 +5618,8 @@ const App = (() => {
         displayVal = names.join(', ');
         // Para subclase: mostrar el nombre directamente si appliesSubclass
         if (ch.appliesSubclass) displayVal = c.subclase || displayVal;
+      } else if (ch.type === 'pickLanguages') {
+        displayVal = [].concat(val).join(', ');
       } else if (ch.type === 'pickSkills') {
         const skillNames = (Array.isArray(val) ? val : [val]).map(id => {
           const sk = Characters.SKILLS_DEF && Characters.SKILLS_DEF.find(s => s.id === id);
@@ -5626,7 +5630,7 @@ const App = (() => {
 
       // Label legible del nivel
       const lvlLabel = ch.level ? `Nv${ch.level}` : '';
-      const typeLabel = ch.type === 'asi' ? 'ASI' : ch.type === 'pick1' || ch.type === 'pickMultiple' ? 'Elección' : 'Skills';
+      const typeLabel = ch.type === 'asi' ? 'ASI' : ch.type === 'pick1' || ch.type === 'pickMultiple' ? 'Elección' : ch.type === 'pickLanguages' ? 'Idiomas' : 'Skills';
 
       return `
       <div class="choice-history-row">
@@ -7992,7 +7996,7 @@ const App = (() => {
     }
     if (tipo === 'weapon') {
       // Si el nombre calza exacto con el catálogo, se equipa directo.
-      const base = (Characters.WEAPONS_DB || []).find(w => w.name.toLowerCase() === (item.name || '').trim().toLowerCase());
+      const base = Characters.armaBase({ name: (item.name || '').trim() }); // también en español: "Espada corta"
       if (base) {
         _quitarUnoDeMochila(bagIdx);
         if (_char.equipment[slotKey]) _moverSlotAMochila(slotKey);
@@ -9766,6 +9770,7 @@ const App = (() => {
       _char.resources = JSON.parse(JSON.stringify(snap.resources));
       _char.subclase  = snap.subclase;
       _char.skillProfs = JSON.parse(JSON.stringify(snap.skillProfs));
+      _char.languages = [...snap.languages];
       if (snap.hp) _char.hp = JSON.parse(JSON.stringify(snap.hp));
       _saveChar();
       _renderCombateTab();
@@ -9803,6 +9808,7 @@ const App = (() => {
       resources: JSON.parse(JSON.stringify(_char.resources || [])),
       subclase:  _char.subclase || '',
       skillProfs: JSON.parse(JSON.stringify(_char.skillProfs || [])),
+      languages: JSON.parse(JSON.stringify(_char.languages || [])),
       hp:        JSON.parse(JSON.stringify(_char.hp || {})),
     };
     const conAntes = _char.stats && _char.stats.con;
@@ -9828,6 +9834,8 @@ const App = (() => {
         }
         // Si bajó la CON, el HP máximo baja en todos los niveles (y vuelve a subir al elegir)
         Characters.ajustarHPPorCON(_char, conAntes);
+      } else if (choice.type === 'pickLanguages') {
+        _char.languages = (_char.languages || []).filter(l => ![].concat(prev).includes(l));
       } else if (choice.type === 'pickSkills' || choiceId === 'especie-sentidos') {
         const ids = Array.isArray(prev) ? prev : [prev];
         if (_char.skillProfs) {

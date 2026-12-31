@@ -53,13 +53,21 @@ const chk = (n, ok, d) => { if (!ok) mal++; console.log(ok ? 'OK ' : 'MAL', n, J
     const c = App.getActiveChar(); return { t, s: c.skillProfs.includes('supervivencia'), st: Characters.statEspecie(c) }; });
   chk('la ficha pregunta Keen Senses y característica', ui.t.join() === 'especie-sentidos,especie-stat' && ui.s && ui.st === 'car', ui);
   await p.evaluate(() => { document.getElementById('choiceModalOverlay').style.display = 'none'; });
-  if (process.env.FOTO) { await p.evaluate(() => { const t = document.querySelector('[data-tab=conjuros],[onclick*="conjuros"]'); if (t) t.click(); }); await sleep(500); await p.screenshot({ path: process.env.FOTO }); }
+  await p.evaluate(() => App.switchTab('conjuros')); await sleep(400);
+  if (process.env.FOTO) await p.screenshot({ path: process.env.FOTO });
   const vista = await p.evaluate(() => ['Dancing Lights', 'Faerie Fire', 'Darkness'].every(n => document.getElementById('col-conjuros-izq').textContent.includes(n)));
   chk('un Guerrero drow ve sus conjuros en la pestaña (vista clásica)', vista, vista);
   await abrir('Elfo', 'Alto Elfo', 'Mago', 5);
   const cambio = await p.evaluate(() => { const c = App.getActiveChar(); c.spells.push({ ...Characters.CLASE_SPELLS.Mago.find(s => s.name === 'Message') });
     App.toggleCantripRacial(c.spells.find(s => s.name === 'Message').id); return c.spells.filter(s => s.level === 0 && (s.linaje || s.cantrip_racial)).map(s => s.name); });
   chk('alto elfo cambia Prestidigitation por Message', cambio.join() === 'Message', cambio);
+  // Pícaro AT que ya había elegido Prestidigitation: el elfo se lo da y puede elegir otro truco
+  const pre = { id: 'prestidigitation', name: 'Prestidigitation', level: 0 }, mi = { id: 'minor-illusion-m', name: 'Minor Illusion', level: 0 };
+  await abrir('Elfo', 'Alto Elfo', 'Pícaro', 8, { subclase: 'Arcane Trickster', spellcastingStat: 'int', classes: [{ name: 'Pícaro', level: 8, subclass: 'Arcane Trickster' }], spells: [{ ...pre }, { ...mi }],
+    choices: { 'cantripPick-at-1': mi, 'cantripPick-at-2': pre, 'subclase-3': 'sub-arcane-trickster', 'picaro-idioma': ['Orco'], 'especie-stat': 'int', 'especie-sentidos': 'percepcion' } });
+  const lib = await p.evaluate(() => { const c = App.getActiveChar(), a = Characters.trucosPendientesAT(c).map(x => x.id), t = Characters.CLASE_SPELLS.Mago.find(s => s.name === 'Message');
+    Characters.applyChoice(c, a[0], { ...t }); return { a, des: Characters.trucosPendientesAT(c).length, l: c.spells.filter(s => s.linaje).map(s => s.name) }; });
+  chk('AT con Prestidigitation: elige otro truco una vez, y tiene Detect Magic y Misty Step', lib.a.length === 1 && lib.des === 0 && lib.l.join() === 'Prestidigitation,Detect Magic,Misty Step', lib);
   chk('sin errores de JS', !errs.filter(e => !/firebase/i.test(e)).length, errs.slice(0, 3));
   console.log(mal ? 'HAY FALLAS' : 'TODO OK'); await b.close();
 })();

@@ -35,7 +35,7 @@ const chk = (n, ok, d) => { if (!ok) mal++; console.log(ok ? 'OK ' : 'MAL', n, J
   chk('Pícaro 8: pide pericias, subclase, mejoras y 2 trucos', ['expertise-1', 'subclase-3', 'asi-4', 'expertise-6', 'asi-8'].every(x => ids.includes(x)), ids);
   await p.reload({ waitUntil: 'load' }); await sleep(1500);
   const r = await p.evaluate(() => { const c = App.getActiveChar(), o = document.getElementById('choiceModalOverlay'); return { s: c.stats, hp: c.hp.max, sub: c.subclase, exp: c.skillExpertise.length, prof: c.skillProfs, sl: [1, 2].map(i => c.spellSlots[i].max), modal: !!o && o.style.display !== 'none' && window._currentChoice && window._currentChoice.id }; });
-  chk('DES 15+2+2+2 tope 20, INT 14, 59 PG, Arcane Trickster 4/2; Criminal da Juego de Manos y Sigilo', r.s.des === 20 && r.s.int === 14 && r.hp === 59 && r.sub === 'Arcane Trickster' && r.sl.join() === '4,2' && r.prof.includes('juegomanos') && r.prof.includes('sigilo') && r.prof.length === 6 && r.exp === 4 && !r.modal, r);
+  chk('DES 15+2+2+2 tope 20, INT 14, 59 PG, Arcane Trickster 4/2; Criminal da Juego de Manos y Sigilo', r.s.des === 20 && r.s.int === 14 && r.hp === 59 && r.sub === 'Arcane Trickster' && r.sl.join() === '4,2' && r.prof.includes('juegomanos') && r.prof.includes('sigilo') && r.prof.length === 7 && r.exp === 4 && !r.modal, r);
   for (const [cl, id] of [['Guerrero', 'subclase-3'], ['Mago', 'asi-4']]) { const q = await crear(cl, 5), l = await elegir(q); chk(cl + ' 5: pide lo suyo', l.includes(id) && l.includes('asi-4'), l); }
   console.log(mal ? 'HAY FALLAS' : 'TODO OK'); await b.close();
 })();
