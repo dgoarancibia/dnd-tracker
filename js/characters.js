@@ -234,8 +234,8 @@ const Characters = (() => {
       featureDesc: 'Tienes una identidad falsa documentada. También puedes falsificar documentos con el kit correspondiente.',
     },
     'Criminal': {
-      emoji: '🗡️', skillProfs: ['engano', 'sigilo'],
-      toolProfs: ['Herramientas de ladrón', 'Un juego de azar'],
+      emoji: '🗡️', skillProfs: ['juegomanos', 'sigilo'],
+      toolProfs: ['Herramientas de ladrón'],
       statOptions: ['des', 'con', 'int'],
       feat: 'Alert',
       feature: 'Criminal Contact',
