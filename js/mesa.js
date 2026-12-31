@@ -87,6 +87,20 @@ const Mesa = (() => {
     requestAnimationFrame(() => { _pendiente = false; _pintar(); });
   }
 
+  /* Achica nombre+apellido (mismo tamaño) y la clase hasta que quepan en una línea cada uno */
+  function _ajustarNombre() {
+    const q = document.querySelector('#mesaCab .mc-quien');
+    if (!q || !q.offsetWidth) return;
+    [[q.querySelector('b'), '.mc-nom, .mc-ape', 11], [q.querySelector('small'), null, 9.5]].forEach(([el, sel, min]) => {
+      el.style.fontSize = '';
+      const lineas = sel ? [...el.querySelectorAll(sel)] : [el];
+      let px = parseFloat(getComputedStyle(el).fontSize);
+      while (px > min && lineas.some(l => l.scrollWidth > l.clientWidth)) el.style.fontSize = `${px = Math.max(min, px - 0.5)}px`;
+    });
+  }
+  window.addEventListener('resize', _ajustarNombre);
+  if (document.fonts) document.fonts.addEventListener('loadingdone', _ajustarNombre);
+
   function _pintar() {
     if (!activo() || typeof App === 'undefined') return;
     const c = App.getActiveChar();
@@ -95,6 +109,7 @@ const Mesa = (() => {
     _etiqueta();
     if (c.hp && c.hp.current > 0) st.grupos.delete('muerte');
     $('mesaCab').innerHTML = _cabecera(c);
+    _ajustarNombre();
     $('mesaTurnoNav').innerHTML = _turno(c, true);
     const tiradas = _tiradas(c);
     $('mesaTiradas').innerHTML = tiradas;
