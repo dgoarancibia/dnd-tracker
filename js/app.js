@@ -458,6 +458,7 @@ const App = (() => {
     }
 
     if (Characters.syncConjurationAdept(c)) changed = true;
+    if (Characters.syncMagiaEspecie(c)) changed = true;
     if (_syncAlientoDW(c)) changed = true;
     return changed;
   }
@@ -2198,7 +2199,7 @@ const App = (() => {
       // Recursos de Lursey que no vienen de un preset de clase.
       ['guiding-bolt-mi', 'servirse-poder-divino'].forEach(id => _catalogResourceIds.add(id));
     }
-    return _catalogResourceIds.has(id);
+    return _catalogResourceIds.has(id) || /-(elfo|gnomo|tiefling)$/.test(id);
   }
 
   function _buildDeathSavesHTML(c) {
@@ -3352,7 +3353,8 @@ const App = (() => {
     // Para known casters: catálogo completo solamente
     let sourceSpells;
     if (isKnownCasterCtx) {
-      sourceSpells = classCatalog;
+      const nombres = new Set(classCatalog.map(s => s.name.toLowerCase()));
+      sourceSpells = [...classCatalog, ...(c.spells || []).filter(s => s.linaje && !nombres.has(s.name.toLowerCase()))];
     } else {
       // Prepare caster: catálogo + spells del char que no están en el catálogo (dominio, magia de subclase, etc.)
       // Comparar también por nombre: el mismo conjuro tiene ids distintos según
@@ -3526,7 +3528,8 @@ const App = (() => {
     const cfg = Characters.CLASES_CONFIG[c.clase];
 
     // Empty state para clases sin magia (Bárbaro, Guerrero base, Pícaro base, Monje)
-    if (!cfg || cfg.slotTable === null) {
+    // Con conjuros propios (linaje de elfo, Arcane Trickster…) sí se muestran
+    if ((!cfg || cfg.slotTable === null) && !(c.spells || []).length) {
       const noMagicMsg = {
         'Bárbaro':  'El Bárbaro no tiene magia. Sus recursos (Rage, etc.) aparecen en el tab Combate.',
         'Guerrero': 'El Guerrero base no tiene conjuros. Si eres Eldritch Knight, agrega la subclase en Habilidades para desbloquear magia.',
@@ -3634,7 +3637,7 @@ const App = (() => {
       htmlDer += `<div style="margin-bottom:8px;"></div>`;
     }
 
-    const domainLabel = {
+    const domainLabel = (c.spells || []).some(s => s.linaje && s.level > 0) ? 'Siempre preparados' : {
       'Clérigo': 'Dominio — siempre preparados',
       'Paladín': 'Juramento — siempre preparados',
       'Explorador': 'Siempre preparados',
@@ -5572,7 +5575,7 @@ const App = (() => {
   }
 
   function _renderChoicesHistoryHTML(c) {
-    const claseCfg = Characters.CHOICES_CONFIG[c.clase] || [];
+    const claseCfg = [...Characters.eleccionesEspecie(c), ...(Characters.CHOICES_CONFIG[c.clase] || [])];
     const existing = c.choices || {};
 
     // Filtrar choices que ya fueron respondidas (excluir spellPick / cantripPick que son hechizos)
@@ -6590,7 +6593,7 @@ const App = (() => {
     // El popup responde una sola pregunta: "¿qué dados tiro?". Alcance, casteo
     // y duración NO se repiten acá — ya están en la tarjeta del conjuro.
     if (kind === 'attack') {
-      const atkBonus = Characters.calcAtaqueBonus(_char);
+      const atkBonus = Characters.calcAtaqueBonus(Characters.charParaConjuro(_char, sp));
       return {
         kind, title: sp.name, icon: '✨', passiveBonuses,
         attackFormula: atkBonus != null ? `d20+${atkBonus}` : null,
@@ -6601,7 +6604,7 @@ const App = (() => {
     if (kind === 'save') {
       return {
         kind, title: sp.name, icon: '✨', passiveBonuses,
-        cd: Characters.calcCD(_char),
+        cd: Characters.calcCD(Characters.charParaConjuro(_char, sp)),
         saveStat: _inferSaveStat(sp),
         damage: _dañoTruco(sp, sp.damage) || null,
         meta: [], note: null,
@@ -7155,6 +7158,7 @@ const App = (() => {
        · domain (◆): siempre preparado (no ocupa tu límite de preparados) pero
          SÍ gasta slot al lanzarlo, como cualquier hechizo normal.
        · mi (†): Magic Initiate, se lanza 1×/descanso largo SIN gastar slot. */
+  const _usoGratis = sp => sp.usoGratis && (_char.resources || []).find(r => r.id === sp.usoGratis && r.current > 0);
   function _castOptions(sp) {
     if (sp.level === 0) return { free: true, slots: [], sinSlot: false };
 
@@ -7165,7 +7169,9 @@ const App = (() => {
     }
     // Cualquier conjuro se puede lanzar con un espacio más alto (aunque no
     // mejore): sin espacios de su nivel sigue disponible si quedan superiores.
-    return { free: !!sp.mi, slots, sinSlot: !!sp.mi };
+    // Linaje: gratis solo mientras le quede el uso del descanso largo
+    const free = !!sp.mi || !!_usoGratis(sp);
+    return { free, slots, sinSlot: free };
   }
 
   // Punto de entrada desde las tarjetas de conjuro: el modal de detalle es
@@ -7261,6 +7267,9 @@ const App = (() => {
         return;
       }
       slot.current -= 1;
+    } else if (sp.level > 0 && via !== 'other') { // 'other' = como ritual: no gasta el uso
+      const uso = _usoGratis(sp);
+      if (uso) { uso.current -= 1; _refreshResourceDots(uso.id); }
     }
     _finalizeCast(sp, slotLevel, via);
     if (slotLevel > 0) _refreshSlotDots(slotLevel);
@@ -7701,6 +7710,7 @@ const App = (() => {
     const spell = (_char.spells || []).find(s => s.id === id);
     if (!spell || spell.level !== 0 || spell.cantrip_subclass) return; // no tocar subclase
     spell.cantrip_racial = !spell.cantrip_racial;
+    Characters.syncMagiaEspecie(_char); // alto elfo: el nuevo reemplaza al anterior
     _saveChar();
     if (window.Cloud && Cloud.isLoggedIn()) Cloud.saveNow(_char);
     _renderConjurosIzq();
@@ -9767,7 +9777,7 @@ const App = (() => {
   // Abre una elección puntual (desde botón "Elegir" en feature card)
   function _promptChoice(choiceId) {
     if (!_char) return;
-    const claseCfg = Characters.CHOICES_CONFIG[_char.clase] || [];
+    const claseCfg = [...Characters.eleccionesEspecie(_char), ...(Characters.CHOICES_CONFIG[_char.clase] || [])];
     const choice = claseCfg.find(c => c.id === choiceId);
     if (!choice) return;
     openChoicesQueue([choice], () => {
@@ -9779,7 +9789,7 @@ const App = (() => {
   // Reabre una elección ya tomada para cambiarla (revierte el efecto anterior primero)
   function reopenChoice(choiceId) {
     if (!_char) return;
-    const claseCfg = Characters.CHOICES_CONFIG[_char.clase] || [];
+    const claseCfg = [...Characters.eleccionesEspecie(_char), ...(Characters.CHOICES_CONFIG[_char.clase] || [])];
     const choice = claseCfg.find(c => c.id === choiceId);
     if (!choice) return;
 
@@ -9818,7 +9828,7 @@ const App = (() => {
         }
         // Si bajó la CON, el HP máximo baja en todos los niveles (y vuelve a subir al elegir)
         Characters.ajustarHPPorCON(_char, conAntes);
-      } else if (choice.type === 'pickSkills') {
+      } else if (choice.type === 'pickSkills' || choiceId === 'especie-sentidos') {
         const ids = Array.isArray(prev) ? prev : [prev];
         if (_char.skillProfs) {
           _char.skillProfs = _char.skillProfs.filter(s => !ids.includes(s));

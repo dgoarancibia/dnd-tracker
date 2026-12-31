@@ -1012,6 +1012,14 @@ const Mesa = (() => {
     return { base: (bono ? '+' : '') + dados + fijo, escala, cura };
   }
 
+  // La magia de especie puede usar otra característica: se muestran su CD y ataque
+  function _notaLinaje(c, sp) {
+    if (!sp.linajeAgregado) return '';
+    const stat = Characters.statEspecie(c);
+    if (stat === c.spellcastingStat) return '';
+    const x = Characters.charParaConjuro(c, sp);
+    return `<p>${esc(sp.linaje)} (${stat.toUpperCase()}): CD ${Characters.calcCD(x)} · ataque ${sg(Characters.calcAtaqueBonus(x))}</p>`;
+  }
   function _filaConjuro(c, sp, { conPrep = false, via, ritual = false } = {}) {
     const act = Characters.getActivation(sp);
     const v = via ? `,'${via}'` : '';
@@ -1020,7 +1028,7 @@ const Mesa = (() => {
     const nivel = sp.level === 0 ? 'TRUCO' : `NV ${sp.level}`;
     const opEsp = sp.level > 0 ? (App.castOptions(sp.id) || { free: false, slots: [] }) : null;
     const tags = [sp.level === 0 ? `<span class="mesa-tg">${nivel}</span>` : '', comp ? `<span class="mesa-tg comp" title="V verbal · S somático · C componente material${comp.material ? ': ' + esc(comp.material) : ''}">${comp.corto}</span>` : '', sp.concentration ? '<span class="mesa-tg">CONC</span>' : '',
-      sp.domain ? `<span class="mesa-tg d">◆ ${/Cl[ée]rigo/.test(c.clase || '') && !sp.porFeat ? 'DOMINIO' : 'SIEMPRE'}</span>` : '',
+      sp.domain ? `<span class="mesa-tg d">◆ ${/Cl[ée]rigo/.test(c.clase || '') && !sp.porFeat && !sp.linaje ? 'DOMINIO' : 'SIEMPRE'}</span>` : '',
       sp.mi && !(sp.level > 0 && opEsp && opEsp.free) ? '<span class="mesa-tg d">GRATIS</span>' : '', sp.ritual ? '<span class="mesa-tg">RITUAL</span>' : '', corta ? `<span class="mesa-tg a">${corta}</span>` : ''].join('');
     const id = (via === 'reaction' ? 'sp-wc-' : via === 'other' ? 'sp-fc-' : 'sp-') + sp.id, ab = st.abierto === id;
     const prep = preparado(c, sp);
@@ -1050,6 +1058,7 @@ const Mesa = (() => {
       det = `<div class="mesa-det" onclick="event.stopPropagation()">
         <div class="mesa-meta">${[sp.castTime, sp.range && App.fmtDist(sp.range), sp.duration, comp && comp.texto].filter(Boolean).map(esc).join(' · ')}</div>
         <p>${esc(sp.desc || '')}</p>
+        ${_notaLinaje(c, sp)}
         ${_esTrueStrike(sp) ? `<p>${ef ? `Con ${esc(c.equipment.mainHand.name)}.${_nivelPicaro(c) && (ef.arma.sutil || ef.arma.aDistancia) ? ` Puede llevar Ataque furtivo: + ${Math.ceil(_nivelPicaro(c) / 2)}d6.` : ''}` : 'Equipa un arma con la que seas competente para ver el golpe y el daño.'}</p>` : ''}
         ${gasta || sp.concentration ? `<p class="mesa-aviso">Al lanzarlo ${[gasta ? 'se marca ' + gasta : '', sp.concentration ? 'pasa a ser tu concentración' : ''].filter(Boolean).join(' y ')}.</p>` : ''}
         <div class="mesa-acc">${btns.join('')}</div></div>`;

@@ -7208,6 +7208,109 @@ const Characters = (() => {
     });
   }
 
+  /* ── Magia de especie (2024): linajes de Elfo, Gnomo y Tiefling ──
+     Los trucos no cuentan contra los de la clase; los conjuros quedan siempre
+     preparados, con uso gratis por descanso largo, y también gastan espacios.
+     Cuentan por nivel TOTAL del personaje. Característica: INT, SAB o CAR. */
+  const MAGIA_ESPECIE = {
+    'Elfo': { suf: 'elfo', subs: {
+      'Alto Elfo':      { trucos: ['Prestidigitation'], 3: 'Detect Magic', 5: 'Misty Step', trucoLibre: 'Mago' },
+      'Elfo de Bosque': { trucos: ['Druidcraft'],       3: 'Longstrider',  5: 'Pass without Trace' },
+      'Drow':           { trucos: ['Dancing Lights'],   3: 'Faerie Fire',  5: 'Darkness' } } },
+    'Gnomo': { suf: 'gnomo', subs: {
+      'Gnomo de Roca':   { trucos: ['Mending', 'Prestidigitation'] },
+      'Gnomo de Bosque': { trucos: ['Minor Illusion'], 1: 'Speak with Animals', usosProf: true } } },
+    'Tiefling': { suf: 'tiefling', trucos: ['Thaumaturgy'], subs: {
+      'Linaje Infernal': { trucos: ['Fire Bolt'],    3: 'Hellish Rebuke',  5: 'Darkness' },
+      'Linaje Abisal':   { trucos: ['Poison Spray'], 3: 'Ray of Sickness', 5: 'Hold Person' },
+      'Linaje Ctónico':  { trucos: ['Chill Touch'],  3: 'False Life',      5: 'Ray of Enfeeblement' } } },
+  };
+  const _claveConjuro = n => String(n || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  // La versión de la lista de la clase si la hay (mismo id: no se duplica al elegirlo); si no, la más completa.
+  function _conjuroPorNombre(nombre, clase) {
+    const k = _claveConjuro(nombre), igual = l => (l || []).find(x => _claveConjuro(x.name) === k);
+    const todas = Object.values(CLASE_SPELLS).map(igual).filter(Boolean);
+    return igual(CLASE_SPELLS[clase]) || todas.find(x => x.fullDesc) || todas[0] || null;
+  }
+  function statEspecie(char) {
+    const e = (char.choices || {})['especie-stat'];
+    if (['int', 'sab', 'car'].includes(e)) return e;
+    return ['int', 'sab', 'car'].reduce((a, b) => (char.stats[b] || 0) > (char.stats[a] || 0) ? b : a);
+  }
+  // Un conjuro que solo da la especie usa su propia característica, no la de la clase.
+  function charParaConjuro(char, sp) {
+    return sp && sp.linajeAgregado ? { ...char, spellcastingStat: statEspecie(char) } : char;
+  }
+  // Idempotente: agrega lo que corresponde al nivel y retira lo de un linaje que ya no es.
+  function syncMagiaEspecie(char) {
+    const cfg = MAGIA_ESPECIE[char.raza], sub = cfg && cfg.subs[char.subraza];
+    if (!cfg && !(char.spells || []).some(x => x.linaje)) return false;
+    if (!Array.isArray(char.spells)) char.spells = [];
+    if (!Array.isArray(char.resources)) char.resources = [];
+    const antes = JSON.stringify([char.spells, char.resources]);
+    const nv = nivelTotal(char), suf = cfg && cfg.suf;
+    let trucos = cfg ? [...(cfg.trucos || []), ...((sub && sub.trucos) || [])] : [];
+    // Alto elfo: puede haberlo cambiado por otro truco de Mago
+    if (sub && sub.trucoLibre) {
+      const deLista = new Set((CLASE_SPELLS[sub.trucoLibre] || []).map(x => _claveConjuro(x.name)));
+      const raciales = char.spells.filter(x => x.level === 0 && x.cantrip_racial && !x.mi && !x.dw && deLista.has(_claveConjuro(x.name)));
+      const otro = raciales.find(x => !x.linaje) || raciales[0]; // el recién marcado reemplaza al anterior
+      if (otro) trucos = [otro.name];
+    }
+    const conjuros = sub ? [1, 3, 5].filter(n => sub[n] && nv >= n).map(n => sub[n]) : [];
+    const claves = new Set([...trucos, ...conjuros].map(_claveConjuro)), usos = new Set();
+
+    char.spells = char.spells.filter(x => !x.linajeAgregado || (claves.has(_claveConjuro(x.name))
+      && !char.spells.some(o => o !== x && !o.linajeAgregado && _claveConjuro(o.name) === _claveConjuro(x.name))));
+    char.spells.forEach(x => {
+      if (!x.linaje || claves.has(_claveConjuro(x.name))) return;
+      if (x.alwaysLabel === x.linaje) { delete x.domain; delete x.alwaysLabel; }
+      if (x.level === 0) delete x.cantrip_racial;
+      delete x.linaje; delete x.usoGratis;
+    });
+
+    [...trucos, ...conjuros].forEach(nombre => {
+      let sp = char.spells.find(x => _claveConjuro(x.name) === _claveConjuro(nombre));
+      if (!sp) {
+        const base = _conjuroPorNombre(nombre, char.clase);
+        if (!base) return;
+        sp = { ...base, linajeAgregado: true };
+        char.spells.push(sp);
+      }
+      sp.linaje = char.subraza || char.raza;
+      if (sp.level === 0) { sp.cantrip_racial = true; return; }
+      if (!sp.domain) { sp.domain = true; sp.alwaysLabel = sp.linaje; }
+      const id = `${_claveConjuro(nombre) === _claveConjuro(sp.name) ? nombre.toLowerCase().replace(/[^a-z0-9]+/g, '-') : sp.id}-${suf}`;
+      const max = sub.usosProf ? calcProfBonus(nv) : 1;
+      sp.usoGratis = id; usos.add(id);
+      const r = char.resources.find(x => x.id === id);
+      if (!r) char.resources.push({ id, name: `${nombre} (${sp.linaje})`, current: max, max, recharge: 'long', linaje: true, note: 'Uso gratis del linaje · después gasta espacio' });
+      else if (r.max !== max) { r.current = Math.max(0, r.current + max - r.max); r.max = max; }
+    });
+    char.resources = char.resources.filter(r => !r.linaje || usos.has(r.id));
+    if (JSON.stringify([char.spells, char.resources]) === antes) return false;
+    char.spells.sort((a, b) => (a.level || 0) - (b.level || 0) || String(a.name || '').localeCompare(String(b.name || '')));
+    return true;
+  }
+  // Keen Senses (Elfo) y la característica de la magia de especie
+  function eleccionesEspecie(char) {
+    if (!MAGIA_ESPECIE[char.raza] || char.id === 'lursey-brumaclara') return [];
+    const l = [], ch = char.choices || {};
+    if (char.raza === 'Elfo') {
+      const NOM = { perspicacia: 'Perspicacia', percepcion: 'Percepción', supervivencia: 'Supervivencia' };
+      const ya = Object.keys(NOM).filter(k => (char.skillProfs || []).includes(k) && ch['especie-sentidos'] !== k);
+      l.push({ id: 'especie-sentidos', level: 1, type: 'pick1', label: 'Keen Senses (Elfo)',
+        prompt: 'Eres competente en una de estas habilidades por ser elfo:',
+        options: [...Object.keys(NOM).filter(k => !ya.includes(k)).map(k => ({ id: k, name: NOM[k] })),
+          ...(ya.length ? [{ id: 'ya', name: 'Ya la tengo marcada', desc: `La de elfo es una de estas: ${ya.map(k => NOM[k]).join(', ')}. No agrega nada.` }] : [])] });
+    }
+    const sg = n => (n >= 0 ? '+' : '') + n;
+    l.push({ id: 'especie-stat', level: 1, type: 'pick1', label: `Magia de ${char.raza}`,
+      prompt: 'Característica para lanzar los conjuros de tu especie:',
+      options: [['int', 'Inteligencia'], ['sab', 'Sabiduría'], ['car', 'Carisma']].map(([id, name]) => ({ id, name: `${name} (${sg(calcMod(char.stats[id]))})` })) });
+    return l;
+  }
+
   function getPendingChoices(char, targetLevel, fromLevel) {
     const claseCfg = CHOICES_CONFIG[char.clase] || [];
     const existing = char.choices || {};
@@ -7232,6 +7335,8 @@ const Characters = (() => {
     if (dw && !existing[dw.id]) staticChoices.push(dw);
 
     trucosPendientesAT(char).forEach(x => staticChoices.push(x));
+    // Primero: la habilidad de elfo tiene que estar antes de elegir pericias.
+    staticChoices.unshift(...eleccionesEspecie(char).filter(x => !existing[x.id]));
 
     // Para known casters (Hechicero, Bardo, Brujo): generar elecciones de hechizo por nivel
     const cfg = CLASES_CONFIG[char.clase];
@@ -7285,6 +7390,9 @@ const Characters = (() => {
     // Magic Initiate: al elegir, los conjuros entran a la ficha.
     if (choiceId === 'mi-cantrips' || choiceId === 'mi-spell') {
       applyMagicInitiateSpells(char);
+    }
+    if (choiceId === 'especie-sentidos' && value !== 'ya') {
+      char.skillProfs = [...new Set([...(char.skillProfs || []), value])];
     }
     if (choiceId === 'dw-cantrips') {
       applyDruidicWarriorSpells(char);
@@ -7964,7 +8072,7 @@ const Characters = (() => {
     getMaxSpellLevel: _maxSpellLevelAt,
     createNew,
     buildDefaultChar,
-    getPendingChoices, trucosPendientesAT,
+    getPendingChoices, trucosPendientesAT, eleccionesEspecie, syncMagiaEspecie, charParaConjuro, statEspecie,
     applyChoice,
     applyRaza,
     applyTrasfondo,
