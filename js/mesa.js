@@ -127,13 +127,14 @@ const Mesa = (() => {
     const pb = Characters.calcProfBonus(Characters.nivelTotal(c));
     const clases = (c.classes && c.classes.length ? c.classes : [{ name: c.clase, level: c.nivel }])
       .map(x => `${x.name} ${x.level}`).join(' / ');
+    const nom_ = Characters.partirNombre(c.name); // el apellido va en su propia línea
     const img = $('charAvatarImg');
     const foto = img && img.style.display !== 'none' && img.src ? `<img src="${img.src}" alt="">` : esc((c.name || '?')[0]);
     // Velocidad en pies → metros de mesa (5 ft = 1,5 m); App.fmtDist respeta la unidad elegida
     const vel = App.fmtDist(`${String((c.velocidad || 30) / 5 * 1.5).replace('.', ',')} m`);
     return `
       <div class="mc-avatar" onclick="document.getElementById('avatarFileInput').click()" title="Cambiar foto">${foto}</div>
-      <div class="mc-quien"><b>${esc(c.name)}${c.echoActive && _esEcoKnight(c) ? ' <span class="mc-eco" title="Eco activo"><i class="mesa-ico" style="--m:url(../assets/iconos/eco.svg)"></i>Eco</span>' : ''}</b><small>${esc(clases)}${c.subclase ? ' · ' + esc(c.subclase) : ''}</small></div>
+      <div class="mc-quien" title="${esc(c.name)}"><b><span class="mc-nom">${esc(nom_.nombres)}</span>${nom_.apellido ? ` <span class="mc-ape">${esc(nom_.apellido)}</span>` : ''}${c.echoActive && _esEcoKnight(c) ? ' <span class="mc-eco" title="Eco activo"><i class="mesa-ico" style="--m:url(../assets/iconos/eco.svg)"></i>Eco</span>' : ''}</b><small>${esc(clases)}${c.subclase ? ' · ' + esc(c.subclase) : ''}</small></div>
       <span class="mc-sep"></span>
       <div class="mc-pg">
         <div class="mc-pg-top"><span class="mesa-lbl">PG</span><span class="mc-num mc-${nivelVida}">${current}<small> / </small></span><input class="mc-max" type="number" min="1" max="999" value="${max}"

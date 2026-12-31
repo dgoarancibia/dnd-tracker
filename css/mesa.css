@@ -145,6 +145,10 @@
   .mc-pg { flex: 1 1 auto; min-width: 150px; }
 }
 .mc-quien small { color: var(--m-tx2); font-size: 12.5px; }
+/* Nombre arriba y apellido abajo; si aún no caben, pasan de línea en vez de cortarse */
+.mc-quien b:has(.mc-ape) { white-space: normal; overflow: visible; display: block; -webkit-line-clamp: none; }
+.mc-nom, .mc-ape { display: block; overflow-wrap: anywhere; }
+.mc-ape { font-size: .82em; line-height: 1.15; color: var(--m-acento-2, var(--gold)); }
 .mc-sep { width: 1px; align-self: stretch; background: var(--m-borde); flex: none; }
 .mc-esp { flex: 1; }
 .mc-pg { min-width: 0; flex: none; }
