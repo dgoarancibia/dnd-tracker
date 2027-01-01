@@ -2811,7 +2811,8 @@ const App = (() => {
     if (esBeastMaster(c)) {
       html += _renderCompanionHTML(c);
     }
-
+    // Hechicero de Wild Magic: escribes tu d100 y sale el efecto (misma tarjeta que en Mesa)
+    if (window.Mesa) html += Mesa.oleadaHTML(c);
 
     // ── ARMAS EQUIPADAS COMO ACCIÓN DE COMBATE ───────────────────────────────
     // Solo armas reales (kind:'weapon'); si offHand es escudo u otro ítem, no se muestra.

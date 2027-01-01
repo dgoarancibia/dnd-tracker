@@ -23,7 +23,7 @@ const Mesa = (() => {
   const CAMPO = { action: 'action', bonusAction: 'bonus', reaction: 'reaction' };
 
   // Estado de la vista (no se guarda en el personaje)
-  const st = { abierto: null, golpes: new Set(), grupos: new Set(), filtro: 'preparados', tipo: null, buscar: '', original: {}, hoja: false };
+  const st = { abierto: null, golpes: new Set(), oleada: [{ n: '', sub: '' }, { n: '', sub: '' }], grupos: new Set(), filtro: 'preparados', tipo: null, buscar: '', original: {}, hoja: false };
 
   const esc = t => String(t == null ? '' : t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
   const sg = n => (n >= 0 ? '+' : '') + n;
@@ -794,6 +794,8 @@ const Mesa = (() => {
     if (bloqueMuerte) bloques.push(bloqueMuerte);
     const bloqueFurtivo = tab === 'combate' ? _furtivo(c) : '';
     if (bloqueFurtivo) bloques.push(bloqueFurtivo);
+    const bloqueOleada = oleadaHTML(c);
+    if (bloqueOleada) bloques.push(bloqueOleada);
     const bloqueEco = tab === 'combate' ? _tarjetaEco(c) : '';
     if (bloqueEco) bloques.push(bloqueEco);
     if (bloqueBestia) bloques.push(bloqueBestia, bloqueConc); else bloques.push(bloqueConc);
@@ -925,6 +927,53 @@ const Mesa = (() => {
     st.golpes.clear();
     App.marcarFurtivo(true);
     App.showToast(`Furtivo ${quedan > 0 ? quedan + 'd6' : 'sin dados'}${sel.length ? ' · ' + sel.map(g => g.nombre).join(' + ') : ''}`);
+  }
+
+  /* ── Wild Magic Surge: Diego tira el d100 en la mesa, escribe el número y sale el efecto.
+     La app no tira dados. Se usa también en la ficha clásica, por eso no lleva id. ── */
+  const _ol = t => esc(App.fmtDist(t));
+  function _oleadaSub(r, val) {
+    const { dado, op, conjuros } = r.sub, n = /^\d+$/.test(val) ? +val : 0, o = op[n - 1];
+    if (!o) return `<small class="oleada-nota">${val ? `El d${dado} va de 1 a ${dado}.` : `Tira 1d${dado} y escribe el resultado.`}</small>`;
+    if (conjuros) return `<p><b>${nom(o[0])}</b>${o[1] ? ` · ${_ol(o[1])}` : ''}</p>`;
+    return `<p>${_ol(o)}</p>${dado === 6 && n === 6 ? `<ul>${Characters.OLEADA_MENOR.map(x => `<li>${_ol(x)}</li>`).join('')}</ul>` : ''}`;
+  }
+  function _oleadaRes(i) {
+    const { n, sub } = st.oleada[i];
+    if (!n) return '';
+    const num = Characters.leerD100(n), r = num && Characters.oleadaSalvaje(num);
+    if (!r) return `<small class="oleada-nota">${n === '0' ? 'Si los dos dados dan cero (00 y 0), escribe 00 o 100.' : 'Escribe un número del 1 al 100 (00 = 100).'}</small>`;
+    return `<div class="oleada-efecto"><small>${r.rango}</small><b>${esc(r.t)}</b><p>${_ol(r.d)}</p>${r.sub ? `
+      <label class="oleada-sub">1d${r.sub.dado}<input type="text" inputmode="numeric" maxlength="2" value="${esc(sub)}" aria-label="Resultado del d${r.sub.dado}" oninput="Mesa.oleadaSub(this,${i})"></label>
+      <div class="oleada-sub-res">${_oleadaSub(r, sub)}</div>` : ''}</div>`;
+  }
+  function oleadaHTML(c) {
+    const nv = Characters.nivelWildMagic(c);
+    if (!nv) return '';
+    const tides = (c.resources || []).find(x => x.id === 'wm-tides-of-chaos'), gastada = tides && tides.current < 1;
+    const campo = i => `<div class="oleada-tiro"><label class="oleada-in"><span>${nv >= 14 ? `d100 · ${i + 1}.ª` : 'Tu d100'}</span>
+      <input type="text" inputmode="numeric" maxlength="3" placeholder="1-100" autocomplete="off" value="${esc(st.oleada[i].n)}" aria-label="Resultado del d100" oninput="Mesa.oleada(this,${i})"></label>
+      <div class="oleada-res" aria-live="polite">${_oleadaRes(i)}</div></div>`;
+    const filas = Characters.OLEADA_SALVAJE.map((f, i) => { const r = Characters.oleadaSalvaje(i * 4 + 1);
+      return `<li><b>${r.rango} · ${esc(f.t)}</b> ${_ol(f.d)}${f.sub ? `<ol>${f.sub.op.map(o => `<li>${Array.isArray(o) ? nom(o[0]) + (o[1] ? ` · ${_ol(o[1])}` : '') : _ol(o)}</li>`).join('')}</ol>` : ''}</li>`; }).join('');
+    return `<section class="oleada"><div class="mesa-sec">${nom('Wild Magic Surge')}</div><div class="mesa-card oleada-card">
+      <small class="oleada-nota">${gastada ? '<b>Tides of Chaos gastada:</b> al lanzar tu próximo conjuro de Hechicero con espacio tiras directo el d100, sin d20, y la recuperas.'
+        : '1 vez por turno, tras lanzar un conjuro de Hechicero con espacio, puedes tirar 1d20. Con 20, tira el d100.'}</small>
+      ${nv >= 14 ? '<small class="oleada-nota"><b>Controlled Chaos:</b> tira dos veces y usa el que prefieras.</small>' : ''}
+      ${campo(0)}${nv >= 14 ? campo(1) : ''}
+      ${nv >= 18 ? '<small class="oleada-nota"><b>Tamed Surge:</b> 1 vez por descanso largo eliges el efecto en la tabla, menos la última fila.</small>' : ''}
+      <details class="oleada-tabla"><summary>Ver la tabla completa</summary><ul>${filas}</ul></details>
+    </div></section>`;
+  }
+  // Solo se cambia el resultado: si se redibujara la tarjeta se perdería el foco al escribir
+  function oleada(el, i) {
+    st.oleada[i] = { n: el.value.trim(), sub: '' };
+    el.closest('.oleada-tiro').querySelector('.oleada-res').innerHTML = _oleadaRes(i);
+  }
+  function oleadaSub(el, i) {
+    st.oleada[i].sub = el.value.trim();
+    const r = Characters.oleadaSalvaje(Characters.leerD100(st.oleada[i].n));
+    el.closest('.oleada-efecto').querySelector('.oleada-sub-res').innerHTML = _oleadaSub(r, st.oleada[i].sub);
   }
 
   /* ══ Conjuros: espacios, filtros y lista; tocar uno abre cómo lanzarlo ══ */
@@ -1220,6 +1269,6 @@ const Mesa = (() => {
     document.addEventListener('keydown', e => { if (e.key === 'Escape' && st.hoja) hoja(false); });
   });
 
-  return { activo, alternar, render, turno, vida, vidaBestia, animal, tipoBestia, eco, usarRasgo, usarPagado, hoja, abrir, grupo, combate, gratis, filtrar, buscar, original, oportunidad, golpe, furtivo, muerte, atacarDesdeEco };
+  return { activo, alternar, render, turno, vida, vidaBestia, animal, tipoBestia, eco, usarRasgo, usarPagado, hoja, abrir, grupo, combate, gratis, filtrar, buscar, original, oportunidad, golpe, furtivo, oleada, oleadaSub, oleadaHTML, muerte, atacarDesdeEco };
 })();
 window.Mesa = Mesa;   // const no queda en window: app.js lo busca ahí

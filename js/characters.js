@@ -121,6 +121,70 @@ const Characters = (() => {
   /* Cunning Strike (Pícaro nv5, PHB 2024) y sus ampliaciones: Supreme Sneak
      (Thief nv9) y Devious Strikes (nv14). costo = dados de Sneak Attack a los
      que renuncias; ts = salvación del objetivo (CD 8 + DES + competencia). */
+  /* Wild Magic Surge (Hechicero, Wild Magic, PHB 2024). Cada fila cubre 4 números del d100:
+     la fila i va de 4i+1 a 4i+4 (la última, 97-00). `sub` es el dado extra que pide la fila;
+     en el d10 las opciones son conjuros: [nombre del libro, aclaración]. */
+  const OLEADA_MENOR = [
+    'Te rodea una música tenue y etérea que solo oyen tú y las criaturas a 1,5 m.',
+    'Tu tamaño aumenta una categoría.',
+    'Te crece una larga barba de plumas hasta que estornudes; entonces las plumas salen volando y desaparecen.',
+    'Tienes que gritar cuando hablas.',
+    'Mariposas ilusorias revolotean a 3 m a tu alrededor.',
+    'Te aparece un ojo en la frente: ventaja en pruebas de Sabiduría (Percepción).',
+    'Salen burbujas rosadas de tu boca cada vez que hablas.',
+    'Tu piel se vuelve azul intenso por 24 horas o hasta que la termine un Remove Curse.',
+  ];
+  const OLEADA_SALVAJE = [
+    { t:'Oleadas en cadena', d:'Tira en esta tabla al inicio de cada uno de tus turnos durante 1 minuto. Si vuelve a salir este resultado, ignóralo.' },
+    { t:'Aparece una criatura', d:'Una criatura amistosa contigo aparece en un espacio libre al azar a 18 m o menos. La controla el DM y desaparece en 1 minuto.', sub:{ dado:4, op:['Modron duodrone', 'Flumph', 'Modron monodrone', 'Unicornio'] } },
+    { t:'Regeneración', d:'Durante 1 minuto recuperas 5 PG al inicio de cada uno de tus turnos.' },
+    { t:'Conjuro difícil de resistir', d:'Las criaturas tienen desventaja en las salvaciones contra el próximo conjuro con salvación que lances en el próximo minuto.' },
+    { t:'Efecto curioso', d:'Te afecta un efecto durante 1 minuto, salvo que diga otra cosa.', sub:{ dado:8, op:OLEADA_MENOR } },
+    { t:'Conjuros rápidos', d:'Durante 1 minuto, todos tus conjuros con tiempo de lanzamiento de una acción se lanzan como acción adicional.' },
+    { t:'Viaje al Plano Astral', d:'Pasas al Plano Astral hasta el final de tu próximo turno. Después vuelves al espacio que ocupabas o, si está ocupado, al libre más cercano.' },
+    { t:'Daño máximo', d:'El próximo conjuro de daño que lances en el próximo minuto no tira sus dados de daño: cada dado vale su máximo.' },
+    { t:'Resistencia total', d:'Tienes resistencia a todo el daño durante 1 minuto.' },
+    { t:'Planta en maceta', d:'Te conviertes en una planta en maceta hasta el inicio de tu próximo turno: estás Incapacitado y eres vulnerable a todo el daño. Si llegas a 0 PG, la maceta se rompe y recuperas tu forma.' },
+    { t:'Teletransporte corto', d:'Durante 1 minuto puedes teletransportarte hasta 6 m como acción adicional en cada uno de tus turnos.' },
+    { t:'Invisibles', d:'Tú y hasta tres criaturas que elijas a 9 m o menos quedan Invisibles durante 1 minuto. A cada una se le termina justo después de atacar, hacer daño o lanzar un conjuro.' },
+    { t:'Escudo espectral', d:'Un escudo espectral te acompaña durante 1 minuto: +2 a la CA e inmunidad a Magic Missile.' },
+    { t:'Acción extra', d:'Puedes realizar una acción más en este turno.' },
+    { t:'Conjuro al azar', d:'Lanzas un conjuro al azar. Si normalmente pide concentración, esta vez no la necesita y dura todo su tiempo.', sub:{ dado:10, conjuros:true, op:[
+      ['Confusion'], ['Fireball'], ['Fog Cloud'], ['Fly', 'sobre una criatura al azar a 18 m o menos de ti'], ['Grease'], ['Levitate', 'sobre ti'],
+      ['Magic Missile', 'como conjuro de nivel 5'], ['Mirror Image'], ['Polymorph', 'sobre ti; si fallas la salvación te conviertes en cabra'], ['See Invisibility']] } },
+    { t:'Manos ardientes', d:'Durante 1 minuto, todo objeto inflamable y no mágico que toques, y que no lleve ni vista otra criatura, estalla en llamas: recibe 1d4 de fuego y queda ardiendo.' },
+    { t:'Segunda vida', d:'Si mueres en la próxima hora, revives de inmediato como con el conjuro Reincarnate.' },
+    { t:'Asustado', d:'Quedas Asustado hasta el final de tu próximo turno. El DM decide de qué tienes miedo.' },
+    { t:'Teletransporte', d:'Te teletransportas hasta 18 m a un espacio libre que puedas ver.' },
+    { t:'Alguien envenenado', d:'Una criatura al azar a 18 m o menos de ti queda Envenenada durante 1d4 horas.' },
+    { t:'Resplandor cegador', d:'Emites luz brillante en un radio de 9 m durante 1 minuto. Toda criatura que termine su turno a 1,5 m o menos de ti queda Cegada hasta el final de su próximo turno.' },
+    { t:'Drenar vida', d:'Hasta tres criaturas que elijas y veas a 9 m o menos reciben 1d10 de daño necrótico. Recuperas PG igual a la suma del daño hecho.' },
+    { t:'Relámpagos', d:'Hasta tres criaturas que elijas y veas a 9 m o menos reciben 4d10 de daño de relámpago.' },
+    { t:'Vulnerables a perforante', d:'Tú y todas las criaturas a 9 m o menos de ti son vulnerables al daño perforante durante 1 minuto.' },
+    { t:'Golpe de suerte', d:'El resultado depende de 1d6.', sub:{ dado:6, op:[
+      'Recuperas 2d10 PG.', 'Un aliado que elijas a 90 m o menos recupera 2d10 PG.', 'Recuperas tu espacio de conjuro gastado de menor nivel.',
+      'Un aliado que elijas a 90 m o menos recupera su espacio de conjuro gastado de menor nivel.', 'Recuperas todos tus Puntos de hechicería gastados.',
+      'Te afectan a la vez todos los efectos de la fila 17-20.'] } },
+  ];
+  // Lo que se escribe del d100 físico → número 1-100 ("00" y "0" con "00" son 100); null si no es válido
+  function leerD100(txt) {
+    const s = String(txt == null ? '' : txt).trim();
+    if (!/^\d{1,3}$/.test(s) || s === '0') return null;
+    const n = s === '00' || s === '000' ? 100 : parseInt(s, 10);
+    return n >= 1 && n <= 100 ? n : null;
+  }
+  function oleadaSalvaje(n) {
+    const i = Math.floor((n - 1) / 4), dd = x => String(x % 100).padStart(2, '0');
+    return OLEADA_SALVAJE[i] ? { ...OLEADA_SALVAJE[i], i, rango: `${dd(i * 4 + 1)}-${dd(i * 4 + 4)}` } : null;
+  }
+  // Nivel de Hechicero si es de Wild Magic (principal o multiclase); 0 si no
+  function nivelWildMagic(c) {
+    const cl = (c.classes || []).find(x => x && x.name === 'Hechicero');
+    const nv = cl ? cl.level || 0 : c.clase === 'Hechicero' ? c.nivel || 1 : 0;
+    const sub = (cl && cl.subclass) || (c.clase === 'Hechicero' ? c.subclase : '');
+    return sub === 'Wild Magic' && nv >= 3 ? nv : 0;
+  }
+
   const GOLPES_ASTUTOS = [
     { id:'poison',   nombre:'Envenenar', en:'Poison',   costo:1, nivel:5,  ts:'CON', efecto:'Envenenado 1 minuto; repite la salvación al final de cada turno suyo. Necesitas un kit de envenenador.' },
     { id:'trip',     nombre:'Derribar',  en:'Trip',     costo:1, nivel:5,  ts:'DES', efecto:'Derribado. Solo si es Grande o menor.' },
@@ -4456,7 +4520,7 @@ const Characters = (() => {
         ...(nivel >= 3 ? [{ id:'wm-wild-magic-surge', name:'Wild Magic Surge', source:'Wild Magic · Nivel 3', type:'passive', action:'Pasiva', range:'Personal', recharge:null,
           desc:'Una vez por turno, tras lanzar un conjuro de Hechicero con un espacio, puedes tirar 1d20: con 20 tiras en la tabla de oleadas.', fullDesc:'' }] : []),
         ...(nivel >= 3 ? [{ id:'wm-tides-of-chaos', name:'Tides of Chaos', source:'Wild Magic · Nivel 3', type:'active', action:'Ninguna', range:'Personal', recharge:'long',
-          desc:'Ventaja en una prueba de d20. La recuperas con un descanso largo o al lanzar un conjuro de Hechicero con espacio; en ese caso tiras en la tabla de oleadas.', fullDesc:'' }] : []),
+          desc:'Ventaja en una prueba de d20. La recuperas con un descanso largo o al lanzar un conjuro de Hechicero con espacio; en ese caso tiras directo en la tabla de oleadas, sin el d20.', fullDesc:'' }] : []),
         ...(nivel >= 6 ? [{ id:'wm-bend-luck', name:'Bend Luck', source:'Wild Magic · Nivel 6', type:'active', action:'Reacción', range:'Visible', recharge:null,
           desc:'1 Punto de hechicería: tras el d20 de otra criatura que ves, sumas o restas 1d4.', fullDesc:'' }] : []),
         ...(nivel >= 14 ? [{ id:'wm-controlled-chaos', name:'Controlled Chaos', source:'Wild Magic · Nivel 14', type:'passive', action:'Pasiva', range:'Personal', recharge:null,
@@ -8129,7 +8193,7 @@ const Characters = (() => {
     getPassiveDamageBonuses,
     getCantripsKnown,
     isKnownCaster,
-    isPreparedCaster, esArcaneTrickster, GOLPES_ASTUTOS,
+    isPreparedCaster, esArcaneTrickster, GOLPES_ASTUTOS, OLEADA_SALVAJE, OLEADA_MENOR, leerD100, oleadaSalvaje, nivelWildMagic,
     getXPForLevel,
     getNextLevelXP,
     getLevelFromXP,
