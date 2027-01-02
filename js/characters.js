@@ -390,12 +390,13 @@ const Characters = (() => {
       featureDesc: '',
     },
     'Mercader': {
-      emoji: '⚖️', skillProfs: ['perspicacia', 'persuasion'],
-      toolProfs: ['Herramientas de navegante', 'Un idioma adicional'],
+      emoji: '⚖️', skillProfs: ['manejoanim', 'persuasion'],
+      toolProfs: ['Herramientas de navegante'],
       statOptions: ['con', 'int', 'car'],
       feat: 'Lucky',
-      feature: 'Merchant\'s Eye',
-      featureDesc: 'Conoces los precios y mercados. Puedes fijar el valor de objetos y encuentras vendedores en cualquier ciudad.',
+      // Los rasgos narrativos de trasfondo son de 2014; en 2024 no existen
+      feature: '',
+      featureDesc: '',
     },
     'Granjero': {
       emoji: '🌾', skillProfs: ['manejoanim', 'naturaleza'],
@@ -7370,7 +7371,24 @@ const Characters = (() => {
     return faltan.length > 0;
   }
   // Keen Senses (Elfo) y la característica de la magia de especie
-  function eleccionesEspecie(char) {
+  /* Humano (Skillful y Versatile) y dote Skilled, del humano o del trasfondo. Solo en personajes
+     creados con el asistente: a los anteriores ya se les marcó a mano. */
+  function _eleccionesOrigen(char) {
+    if (!char.eleccionesPorHacer) return [];
+    const ch = char.choices || {}, l = [];
+    const libres = id => SKILLS_DEF.filter(s => !(char.skillProfs || []).includes(s.id) || [].concat(ch[id] || []).includes(s.id)).map(s => ({ id: s.id, name: s.name }));
+    const skilled = (id, de) => l.push({ id, level: 1, type: 'pickMultiple', count: 3, label: `Skilled (${de})`, prompt: 'Ganas competencia en 3 habilidades:', options: libres(id) });
+    if (char.raza === 'Humano') {
+      l.push({ id: 'humano-habilidad', level: 1, type: 'pick1', label: 'Skillful (Humano)', prompt: 'Eres competente en una habilidad a elección:', options: libres('humano-habilidad') });
+      l.push({ id: 'humano-dote', level: 1, type: 'pick1', label: 'Versatile (Humano)', prompt: 'Elige una dote de Origen:',
+        options: GENERAL_FEATS.filter(f => f.origin).map(f => ({ id: f.id, name: f.name, desc: f.desc })) });
+      if (ch['humano-dote'] === 'feat-skilled') skilled('skilled-humano', 'Humano');
+    }
+    if ((TRASFONDOS_CONFIG[char.trasfondo] || {}).feat === 'Skilled') skilled('skilled-trasfondo', char.trasfondo);
+    return l;
+  }
+  function eleccionesEspecie(char) { return [..._eleccionesOrigen(char), ..._eleccionesMagiaEspecie(char)]; }
+  function _eleccionesMagiaEspecie(char) {
     if (!MAGIA_ESPECIE[char.raza] || char.id === 'lursey-brumaclara') return [];
     const l = [], ch = char.choices || {};
     if (char.raza === 'Elfo') {
@@ -7470,6 +7488,14 @@ const Characters = (() => {
     }
     if (choiceId === 'especie-sentidos' && value !== 'ya') {
       char.skillProfs = [...new Set([...(char.skillProfs || []), value])];
+    }
+    if (/^(humano-habilidad|skilled-)/.test(choiceId)) {
+      char.skillProfs = [...new Set([...(char.skillProfs || []), ...[].concat(value)])];
+    }
+    if (choiceId === 'humano-dote') {
+      const d = GENERAL_FEATS.find(f => f.id === value);
+      char.features = (char.features || []).filter(f => !/^feat-.*-humano$/.test(f.id));
+      if (d) char.features.push({ id: `${d.id}-humano`, name: d.name, source: 'Humano · Versatile', type: 'passive', action: 'Pasiva', range: 'Personal', recharge: null, desc: d.desc, fullDesc: d.fullDesc || '' });
     }
     if (choiceId === 'dw-cantrips') {
       applyDruidicWarriorSpells(char);

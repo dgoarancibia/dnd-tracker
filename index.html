@@ -1522,7 +1522,7 @@
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script src="js/storage.js?v=61"></script>
-<script src="js/characters.js?v=176"></script>
+<script src="js/characters.js?v=177"></script>
 <script src="js/memorial.js?v=1"></script>
 <script type="module" src="js/firebase.js?v=8"></script>
 <!-- cloud.js también aquí: sincroniza la LISTA de personajes al iniciar sesión -->
@@ -2311,7 +2311,7 @@ const TRASFONDO_EQUIP = {
                        B: ['50 gp'] },
   'Guía':            { A: ['Herramientas de cartógrafo', 'Instrumento musical a elección', 'Cuerda (15m)', 'Ropa de viaje', '10 gp'],
                        B: ['50 gp'] },
-  'Mercader':        { A: ['Herramientas de navegante', 'Mulas (2) con carreta', 'Libro mayor', '100 gp'],
+  'Mercader':        { A: ['Herramientas de navegante', 'Bolsa (2)', 'Ropa de viaje', '22 gp'],
                        B: ['50 gp'] },
   'Granjero':        { A: ['Herramienta de granja', 'Mula', 'Carro', 'Ropa común', '10 gp'],
                        B: ['50 gp'] },
@@ -2372,9 +2372,9 @@ const CLASE_EQUIP = {
     B: ['150 gp'],
   },
   'Hechicero': {
-    A: ['Daga (2)', 'Foco arcano', 'Bolsa de componentes', 'Mochila de explorador', '28 gp'],
-    B: ['Daga (2)', 'Foco arcano', 'Bolsa de componentes', 'Mochila de mazmorrero', '23 gp'],
-    C: ['50 gp'],
+    // PHB 2024 (verificado en varias copias del SRD 5.2)
+    A: ['Lanza', 'Daga (2)', 'Foco arcano (cristal)', 'Mochila de mazmorrero', '28 gp'],
+    B: ['50 gp'],
   },
   'Brujo': {
     A: ['Cuero tachonado', 'Foco arcano', 'Daga (2)', 'Mochila de mazmorrero', '30 gp'],
@@ -3188,7 +3188,7 @@ document.addEventListener('keydown', e => {
   } catch(e) {}
 })();
 // ── SW Update — mismo mecanismo que app.html ─────────────────────────────────
-var _SW_EXPECTED_IDX = 569;
+var _SW_EXPECTED_IDX = 570;
 (function() {
   if (!('serviceWorker' in navigator)) return;
   function _forceUpdate(regs) {

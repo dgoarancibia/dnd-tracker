@@ -113,6 +113,12 @@ const App = (() => {
       if (d) { f.desc = d.desc; f.fullDesc = d.fullDesc || ''; }
     });
     Object.entries(c.choices || {}).forEach(([choiceId, val]) => {
+      // Dote de Origen del humano (Versatile): la lista de rasgos se rearma al cargar
+      if (choiceId === 'humano-dote') {
+        const d = Characters.GENERAL_FEATS.find(f => f.id === val), id = `${val}-humano`;
+        if (d && !c.features.some(f => f.id === id)) c.features.push({ id, name: d.name, source: 'Humano · Versatile', type: 'passive', action: 'Pasiva', range: 'Personal', recharge: null, desc: d.desc, fullDesc: d.fullDesc || '' });
+        return;
+      }
       if (!choiceId.startsWith('asi-') || !val || val.mode !== 'feat' || !val.featId) return;
       const featDef = (Characters.GENERAL_FEATS || []).find(f => f.id === val.featId);
       const fId = val.featId + '-' + choiceId;
@@ -9744,6 +9750,11 @@ const App = (() => {
         _syncCharData(_char); _syncSpellCatalog(_char);
         _choiceQueue.unshift(...Characters.trucosPendientesAT(_char).filter(x => !_choiceQueue.some(q => q.id === x.id)));
       }
+      // La dote del humano puede traer Skilled, y cada habilidad elegida sale de las listas que siguen
+      if (/^(humano-|skilled-)/.test(choice.id)) {
+        const esOrigen = x => /^(humano-|skilled-)/.test(x.id);
+        _choiceQueue = [...Characters.eleccionesEspecie(_char).filter(x => esOrigen(x) && !_char.choices[x.id]), ..._choiceQueue.filter(x => !esOrigen(x))];
+      }
       if (_char._ultimoAjusteHP) {
         const d = _char._ultimoAjusteHP;
         delete _char._ultimoAjusteHP;
@@ -9837,11 +9848,16 @@ const App = (() => {
         Characters.ajustarHPPorCON(_char, conAntes);
       } else if (choice.type === 'pickLanguages') {
         _char.languages = (_char.languages || []).filter(l => ![].concat(prev).includes(l));
-      } else if (choice.type === 'pickSkills' || choiceId === 'especie-sentidos') {
+      } else if (choice.type === 'pickSkills' || choiceId === 'especie-sentidos' || /^(humano-habilidad|skilled-)/.test(choiceId)) {
         const ids = Array.isArray(prev) ? prev : [prev];
         if (_char.skillProfs) {
           _char.skillProfs = _char.skillProfs.filter(s => !ids.includes(s));
         }
+      } else if (choiceId === 'humano-dote') {
+        // Al cambiar Skilled por otra dote se van también sus 3 habilidades
+        const sk = _char.choices['skilled-humano'];
+        if (sk) { _char.skillProfs = (_char.skillProfs || []).filter(s => !sk.includes(s)); delete _char.choices['skilled-humano']; }
+        _char.features = (_char.features || []).filter(f => !/^feat-.*-humano$/.test(f.id));
       } else if (choice.appliesSubclass) {
         const oldSub = _char.subclase;
         _char.subclase = '';
