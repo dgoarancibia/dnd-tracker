@@ -87,7 +87,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     const conj = [...document.querySelectorAll('#mesa-combate .mesa-cj')].find(o => /Web/.test(o.textContent));
     return { activa: c.wildShape.activa, usos: c.resources.find(r => r.id === 'wild-shape').current, temp: c.hp.temp, ca: Characters.calcCA(c), adicional: c.turn.bonus,
       atk: atk && { num: atk.querySelector('.mesa-num')?.textContent, dmg: atk.querySelector('.mesa-dmg')?.textContent },
-      conjuro: conj && conj.querySelector('.mesa-motivo')?.textContent, tarjeta: !!document.querySelector('.mesa-forma .mesa-mini') }; });
+      conjuro: (document.querySelector('.mesa-tb-av') || {}).textContent, tarjeta: !!document.querySelector('.mesa-forma .mesa-mini') }; });
   chk('Lobo: gasta 1 uso y la Acción adicional, +3 PG temporales, CA 12 de la bestia, Mordisco +4 1d6+2, conjuros bloqueados', lobo.activa === 'wolf' && lobo.usos === 1 && lobo.temp === 3
     && lobo.ca === 12 && lobo.adicional && lobo.atk && lobo.atk.num === '+4' && lobo.atk.dmg === '1d6+2' && /no puedes lanzar/.test(lobo.conjuro || '') && lobo.tarjeta, { boton, lobo });
   await p.screenshot({ path: __dirname + '/out/druida_lobo_1180.png' });

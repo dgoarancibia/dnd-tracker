@@ -57,7 +57,7 @@ await p.evaluate(() => { const l = document.querySelector('[name=asiFeat][value=
   // En la Mesa, lo conocido está listo: sale en Conjuros (filtro por defecto) y en Combate, y el círculo no marca nada
   const m = await p.evaluate(async () => { const esp = () => new Promise(r => setTimeout(r, 250)), c = App.getActiveChar(), vis = s => [...document.querySelectorAll(s)].filter(x => x.offsetParent).map(x => x.innerText).join(' ');
     App.switchTab('conjuros'); await esp(); const l = vis('#mesaLista'), tocables = document.querySelectorAll('#mesaLista .mesa-pr[onclick]').length;
-    const faltan = c.spells.filter(s => !l.includes(s.name)).map(s => s.name); App.switchTab('combate'); await esp();
+    const faltan = c.spells.filter(s => !l.includes(s.name)).map(s => s.name); App.setVistaConjuros('columnas'); App.switchTab('combate'); await esp();
     return { faltan, tocables, comb: ['Fireball', 'Shield', 'Counterspell', 'Misty Step', 'Chromatic Orb'].filter(n => !document.body.innerText.includes(n)), marcas: c.preparedToday.length, titulos: [...document.querySelectorAll('.mesa-acciones .mesa-col')].map(x => [...x.querySelectorAll('.mesa-sec-nv')].map(y => y.firstChild.textContent.trim()).join()) }; });
   await foto('combate'); await p.setViewport({ width: 390, height: 844, deviceScaleFactor: 1 }); await sleep(200); await foto('movil'); await p.setViewport({ width: 1100, height: 950, deviceScaleFactor: 1 });
   chk('Mesa: los 12 conjuros a la vista y en Combate', !m.faltan.length && !m.tocables && !m.comb.length && !m.marcas, m);

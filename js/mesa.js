@@ -270,7 +270,11 @@ const Mesa = (() => {
       const op = App.castOptions(sp.id) || { free: false, slots: [] };
       if (!op.free && !op.slots.length) return `Sin espacios de nivel ${sp.level} o más`;
     }
-    return _turnoUsado(c, via || Characters.getActivation(sp));
+    const act = via || Characters.getActivation(sp), usado = _turnoUsado(c, act);
+    // PHB 2024: un solo espacio por turno. Las reacciones no: suelen ser en el turno de otra criatura
+    if (!usado && App.enCombate() && c.turn && c.turn.espacio && sp.level > 0 && (act === 'action' || act === 'bonusAction')
+      && !(App.castOptions(sp.id) || {}).free) return 'Ya gastaste un espacio este turno';
+    return usado;
   }
   // Recurso que da un uso gratis de otro (Amulet of the Devout → Channel Divinity)
   const _gratisPara = (c, r) => (c.resources || []).find(x => x.usaPara === r.id && x.current > 0);
@@ -285,11 +289,23 @@ const Mesa = (() => {
      equivocaste, devuelves la acción y vuelve a estar disponible. */
   const _porTurno = x => /^Ya /.test(x.no || '');
   // Armas, rasgos y recursos primero; después los conjuros con un título por nivel
-  function _porNivel(items) {
-    const c = App.getActiveChar(), cj = items.filter(x => x.nv != null);
-    return items.filter(x => x.nv == null).map(x => x.html).join('')
+  function _porNivel(items, grupo) {
+    const c = App.getActiveChar(), todos = items.filter(x => x.nv != null), ut = todos.filter(x => x.ut), atq = items.filter(x => x.atq);
+    // Lista: con muchos conjuros, se filtra por nivel
+    const nvs = [...new Set(todos.map(x => x.nv))].sort((a, b) => a - b), filtra = vistaConjuros(c) === 'lista' && todos.length > 8 && nvs.length > 1;
+    const sel = filtra && nvs.includes(st.nivel) ? st.nivel : null, cj = todos.filter(x => sel != null ? x.nv === sel : !x.ut);
+    const abUt = st.grupos.has('ut-' + grupo);
+    return (atq.length ? `<div class="mesa-sec mesa-sec-nv mesa-sec-atq">${_tituloAtaques(c)}</div>${atq.map(x => x.html).join('')}` : '')
+      + items.filter(x => x.nv == null && !x.atq).map(x => x.html).join('')
+      + (filtra ? `<div class="mesa-nvs">${[null, ...nvs].map(n => `<button class="mesa-chip ${sel === n ? 'on' : ''}" onclick="Mesa.nivel(${n})">${n == null ? 'Todos' : n ? 'Nv ' + n : 'Trucos'}</button>`).join('')}</div>` : '')
       + [...new Set(cj.map(x => x.nv))].sort((a, b) => a - b).map(nv =>
-        `<div class="mesa-sec mesa-sec-nv">${_tituloNivel(c, nv)}</div>${cj.filter(x => x.nv === nv).map(x => x.html).join('')}`).join('');
+        `<div class="mesa-sec mesa-sec-nv">${_tituloNivel(c, nv)}</div>${cj.filter(x => x.nv === nv).map(x => x.html).join('')}`).join('')
+      + (ut.length && sel == null ? `<button class="mesa-plegar" onclick="Mesa.grupo('ut-${grupo}')">${abUt ? '▾' : '▸'} Utilidad (${ut.length})</button>${abUt ? ut.map(x => x.html).join('') : ''}` : '');
+  }
+  // Cuántos ataques da la acción de Ataque y, en combate, cuántos quedan
+  function _tituloAtaques(c) {
+    const max = App.ataquesDelTurno(), quedan = Math.max(0, max - (App.enCombate() ? (c.turn || {}).attacksUsed || 0 : 0));
+    return `Ataques <small>${'●'.repeat(quedan)}${'○'.repeat(Math.max(0, max - quedan))} · ${App.enCombate() ? `${quedan} de ${max}` : `${max} por turno`}</small>`;
   }
   function _tituloNivel(c, lv) {
     if (lv === 0) return 'Trucos <small>sin espacio</small>';
@@ -299,9 +315,9 @@ const Mesa = (() => {
   function _columnaItems(items, grupo) {
     const si = items.filter(x => !x.no || _porTurno(x)), no = items.filter(x => x.no && !_porTurno(x));
     const ab = st.grupos.has(grupo);
-    return _porNivel(si)
+    return _porNivel(si, grupo)
       + (no.length ? `<button class="mesa-plegar" onclick="Mesa.grupo('${grupo}')">${ab ? '▾' : '▸'} No disponible ahora (${no.length})</button>`
-        + (ab ? _porNivel(no) : '') : '');
+        + (ab ? _porNivel(no, grupo + '-x') : '') : '');
   }
 
   function _combate(c) {
@@ -324,11 +340,11 @@ const Mesa = (() => {
       const maes = _maestria(c, w);
       const sinMun = mun && mun.qty === 0;
       const noArma = no || (sinMun ? `Sin ${mun.label.toLowerCase()}` : '');
-      col[tipo].push({ no: noArma, html: _fila({
+      col[tipo].push({ atq: slot === 'mainHand', no: noArma, html: _fila({
         id: 'arma-' + slot, icono: _iconoArma(w), nombre: mun && mun.qty != null ? `${w.name} (${mun.qty})` : w.name, num: sg(a.ataque), dmg: daño, no: noArma,
         numTip: 'Ataque: ' + Characters.textoDesglose(a.desgloseAtaque, sg(a.ataque)),
         dmgTip: 'Daño: ' + [a.dado, Characters.textoDesglose(a.desgloseDaño), a.extra].filter(Boolean).join(' · '),
-        sub: [mun && mun.qty == null ? `Sin ${mun.label.toLowerCase()} en Ítems` : '', enCombate && maxAtq > 1 && slot === 'mainHand' ? `ataques ${usados}/${maxAtq}${t.ataquesEco ? ` (incluye ${t.ataquesEco} extra de Unleash)` : ''}` : '',
+        sub: [mun && mun.qty == null ? `Sin ${mun.label.toLowerCase()} en Ítems` : '', enCombate && slot === 'mainHand' && t.ataquesEco ? `incluye ${t.ataquesEco} extra de Unleash` : '',
           maes ? maes.corto : '',
           _nivelPicaro(c) && (a.sutil || a.aDistancia) ? (t.furtivo ? 'furtivo ya usado' : `+ furtivo ${Math.ceil(_nivelPicaro(c) / 2)}d6`) : '', ...a.notas].filter(Boolean).join(' · '),
         det: `${maes ? `<p class="mesa-maestria"><b>Maestría ${esc(maes.nombre)}</b> · ${esc(maes.corto.replace(/^\w+ · /, ''))}</p>` : ''}${Characters.esDragonsWrath(w) ? _nivelDW(w, slot) : w.notes ? `<p>${esc(w.notes)}</p>` : ''}${mun ? _controlMunicion(mun) : ''}<div class="mesa-acc"><button class="mesa-btn p" onclick="event.stopPropagation();App.attackWithWeapon('${slot}')">⚔ Atacar</button>${
@@ -403,11 +419,13 @@ const Mesa = (() => {
     }
 
     // Conjuros preparados que se usan en combate, todos a la vista
-    (c.spells || []).filter(sp => preparado(c, sp) && sp.combat !== false)
+    const vista = vistaConjuros(c), corto = vista === 'lista';
+    // En combate también van los de utilidad (Mage Armor cuesta una Acción); fuera, están en «Preparación y utilidad»
+    if (vista !== 'tablero') (c.spells || []).filter(sp => preparado(c, sp) && (enCombate || sp.combat !== false))
       .sort((x, y) => x.level - y.level)
       .forEach(sp => {
         const tipo = Characters.getActivation(sp);
-        if (col[tipo]) col[tipo].push({ nv: sp.level, no: _motivoConjuro(c, sp), html: _filaConjuro(c, sp) });
+        if (col[tipo]) col[tipo].push({ nv: sp.level, ut: sp.combat === false, no: _motivoConjuro(c, sp), html: _filaConjuro(c, sp, { corto }) });
       });
 
     // War Caster (PHB 2024, Reactive Spell): cuando una criatura sale de tu
@@ -471,11 +489,14 @@ const Mesa = (() => {
       col.bonusAction.push(_filaEco(c, f || { desc: '' }));
     }
 
-    const columna = (tipo, titulo, campo) => `
+    // Con el tablero, una columna sin armas ni rasgos sobra: sus conjuros están abajo y el turno se marca arriba
+    const enTablero = vista === 'tablero' && (c.spells || []).length > 0;
+    const sobra = tipo => enTablero && !col[tipo].length && !(tipo === 'bonusAction' && _nivelPicaro(c) >= 2);
+    const columna = (tipo, titulo, campo) => tipo !== 'action' && sobra(tipo) ? '' : `
       <section class="mesa-card mesa-col">
         <div class="mesa-col-hd">${titulo}${enCombate ? `<button class="mesa-chip ${t[campo] ? 'devolver' : 'on'}" onclick="Mesa.turno('${campo}')"
           title="${t[campo] ? 'Te equivocaste o te arrepentiste: devuelve la acción' : 'Marcarla como usada'}">${t[campo] ? 'usada · ↺ devolver' : 'disponible'}</button>` : ''}</div>
-        <div class="mesa-col-bd">${_columnaItems(col[tipo], 'no-' + tipo) || '<p class="mesa-vacio">Nada que usar aquí.</p>'}
+        <div class="mesa-col-bd">${_columnaItems(col[tipo], 'no-' + tipo) || (enTablero ? '' : '<p class="mesa-vacio">Nada que usar aquí.</p>')}
           ${tipo === 'bonusAction' && _nivelPicaro(c) >= 2 ? `<div class="mesa-rapidas" title="Cunning Action">${[
             'Correr', 'Destrabarse', 'Esconderse', ...(_subPicaro(c) === 'Thief' && _nivelPicaro(c) >= 3 ? ['Juego de manos', 'Usar objeto'] : [])].map(n =>
             `<button class="mesa-chip" onclick="App.usarRecursoTurno('bonusAction')?App.showToast('${n} · Acción adicional'):App.showToast('Ya usaste tu Acción adicional')">${n}</button>`).join('')}</div>` : ''}
@@ -489,10 +510,11 @@ const Mesa = (() => {
       <div class="mesa-grid">
         <div class="mesa-centro">
           ${fuera ? fuera.arriba : ''}
-          <div class="mesa-acciones">
+          <div class="mesa-acciones ${sobra('bonusAction') && sobra('reaction') ? 'una' : ''}">
             ${columna('action', 'Acción', 'action')}
             <div class="mesa-pila">${columna('bonusAction', 'Adicional', 'bonus')}${columna('reaction', 'Reacción', 'reaction')}</div>
           </div>
+          ${vista === 'tablero' ? _tablero(c) : ''}
           ${fuera ? fuera.abajo : ''}
         </div>
         <aside class="mesa-der">${_apoyo(c, 'combate')}</aside>
@@ -550,7 +572,7 @@ const Mesa = (() => {
     const prep = (c.spells || []).filter(sp => preparado(c, sp));
     const usados = new Set();
     const toma = (lista) => lista.filter(sp => !usados.has(sp.id) && usados.add(sp.id));
-    const fila = sp => ({ no: _motivoConjuro(c, sp, 'other'), html: _filaConjuro(c, sp, { via: 'other' }) });
+    const fila = sp => ({ no: _motivoConjuro(c, sp, 'other'), html: _filaConjuro(c, sp, { via: 'other', corto: vistaConjuros(c) === 'lista' }) });
 
     // Ayudar en una prueba: lo que suma a pruebas, ataques o salvaciones de otros
     // Solo lo que SUMA a pruebas (Guidance +1d4, Enhance Ability ventaja), no lo que obliga a
@@ -563,7 +585,7 @@ const Mesa = (() => {
       no: preparado(c, sp) ? '' : 'No preparado: prepáralo para lanzarlo como ritual', html: _filaConjuro(c, sp, { via: 'other', ritual: true }) }));
     // Preparación y utilidad: lo que se lanza antes de pelear o lleva más de un turno
     const utiles = toma(prep.filter(sp => sp.combat === false || Characters.getActivation(sp) === 'other'
-      || (!sp.concentration && /\b\d+ ?h\b|hora/i.test(sp.duration || '')))).map(sp => ({ nv: sp.level, ...fila(sp) }));
+      || (!sp.concentration && /\b\d+ ?h\b|hora/i.test(sp.duration || '')))).map(sp => ({ nv: sp.level, ...fila(sp) })).filter(() => vistaConjuros(c) !== 'tablero');   // en el tablero ya están
     // Los recursos que ya están en Acción / Adicional / Reacción no se repiten
     const rasgos = (c.resources || []).filter(r => r.max && !enColumnas.includes(`'rec-${r.id}'`) && !ayuda.some(x => x.html.includes(`rec-${r.id}'`))).map(r => _filaRecurso(c, r));
     const guia = (c.ifttt || []).filter(x => /pre-?combate|antes/i.test(x.section || ''));
@@ -1101,9 +1123,72 @@ const Mesa = (() => {
     const x = Characters.charParaConjuro(c, sp);
     return `<p>${esc(sp.linaje)} (${stat.toUpperCase()}): CD ${Characters.calcCD(x)} · ataque ${sg(Characters.calcAtaqueBonus(x))}</p>`;
   }
-  function _filaConjuro(c, sp, { conPrep = false, via, ritual = false } = {}) {
+  const _alcance = sp => App.fmtDist(sp.range || '').replace(/^(Uno mismo|Personal|Autocentrado)/i, 'Tú');
+
+  /* ══ Cómo se ven los conjuros en Combate. Se elige en Configuración y queda en el personaje.
+     Automática: tablero para quien vive de sus conjuros; columnas para el resto. ══ */
+  const VISTAS = ['columnas', 'lista', 'tablero'];
+  function vistaAuto(c) {
+    return ['full', 'warlock'].includes((Characters.CLASES_CONFIG[c.clase] || {}).slotTable) ? 'tablero' : 'columnas';
+  }
+  const vistaConjuros = c => VISTAS.includes(c.vistaConjuros) ? c.vistaConjuros : vistaAuto(c);
+
+  /* Tablero: una fila por nivel con sus espacios; cada ficha dice con letra y color qué acción cuesta */
+  const COSTO = { action: ['A', 'Acción'], bonusAction: ['Ad', 'Acción adicional'], reaction: ['R', 'Reacción'] };
+  function _tablero(c) {
+    const via = App.enCombate() ? undefined : 'other', pre = via ? 'sp-tb-' : 'sp-';
+    const lista = (c.spells || []).filter(sp => preparado(c, sp));
+    if (!lista.length) return '';
+    const ficha = sp => {
+      const act = Characters.getActivation(sp), [letra, tx] = COSTO[act] || ['⏳', sp.castTime || 'Más de una acción'], id = pre + sp.id;
+      const no = _motivoConjuro(c, sp, via) || (App.enCombate() && !COSTO[act] ? `Tarda ${sp.castTime || 'más de una acción'}` : ''), ef = _efectoConjuro(c, sp);
+      const op = sp.level ? App.castOptions(sp.id) || { slots: [] } : null;
+      return `<button class="mesa-fi c-${act} ${st.abierto === id ? 'sel' : ''} ${no ? 'no' : ''} ${sp.combat === false ? 'ut' : ''}" onclick="Mesa.abrir('${id}')" title="${esc(no || tx)}">
+        <b>${esc(limpio(sp.name))}</b><i title="${esc(tx)}">${letra}</i>
+        <span>${ef ? `<u class="${ef.cura ? 'cura' : ''}">${ef.cura ? '♥ ' : ''}${esc(ef.base)}</u> · ` : ''}${esc(_alcance(sp))}${sp.concentration ? ' <em>CONC</em>' : ''}${op && op.free ? ' <em>GRATIS</em>' : op && op.slots[0] > sp.level ? ` <em>Nv ${op.slots[0]}↑</em>` : ''}</span></button>`;
+    };
+    const filas = [...new Set(lista.map(sp => sp.level))].sort((a, b) => a - b).map(nv => {
+      const ab = lista.find(sp => sp.level === nv && st.abierto === pre + sp.id), no = ab && _motivoConjuro(c, ab, via);
+      const sl = nv && c.spellSlots && c.spellSlots[nv];
+      const conc = ab && ab.concentration && c.concentration && c.concentration !== ab.id ? (c.spells || []).find(x => x.id === c.concentration) : null;
+      return `<div class="mesa-tb-f"><div class="mesa-tb-n"><b>${nv ? 'Nivel ' + nv : 'Trucos'}</b><small>${!nv ? 'sin espacio' : sl && sl.max ? '●'.repeat(sl.current) + '○'.repeat(sl.max - sl.current) : 'sin espacios'}</small></div>
+        <div class="mesa-tb-g">${lista.filter(sp => sp.level === nv).sort((x, y) => (x.combat === false) - (y.combat === false)).map(ficha).join('')}</div></div>
+        ${ab ? `<div class="mesa-cj abierto mesa-tb-d"><div class="mesa-op-tx"><b>${nom(ab.name)}</b>${no ? `<em class="mesa-motivo">${esc(no)}</em>` : conc ? `<em class="mesa-motivo aviso">Rompe tu concentración en ${esc(limpio(conc.name))}</em>` : ''}</div>${_detConjuro(c, ab, { via })}</div>` : ''}`;
+    }).join('');
+    // Lo que bloquea a casi todos se dice una vez, a la vista (en táctil no hay texto al pasar el mouse)
+    const gastado = App.enCombate() && c.turn && c.turn.espacio;
+    const aviso = Characters.formaWildShapeActiva(c) && _nivelDruida(c) < 18 ? 'En Wild Shape no puedes lanzar conjuros.'
+      : gastado ? `Ya gastaste un espacio este turno con ${gastado.n}. Aún puedes lanzar trucos.` : '';
+    return `<section class="mesa-card mesa-tablero"><div class="mesa-col-hd">Conjuros<span class="mesa-tb-ley">${Object.entries(COSTO).map(([k, [l, t]]) => `<span class="c-${k}"><i>${l}</i>${t.replace('Acción adicional', 'Adicional')}</span>`).join('')}</span></div>${aviso ? `<p class="mesa-tb-av">${esc(aviso)}</p>` : ''}${filas}</section>`;
+  }
+
+  // Lo que se abre al tocar un conjuro: igual en todas las vistas
+  function _detConjuro(c, sp, { via, ritual = false } = {}) {
+    const act = Characters.getActivation(sp), v = via ? `,'${via}'` : '', comp = Characters.componentes(sp);
+    const prep = preparado(c, sp), ef = _efectoConjuro(c, sp);
+    const op = App.castOptions(sp.id) || { free: false, slots: [] };
+    const btns = [];
+    if (ritual && prep) btns.push(`<button class="mesa-btn p" onclick="App.castSpell('${sp.id}',0,'other')">Como ritual · +10 min, sin espacio</button>`);
+    if (sp.level === 0) btns.push(`<button class="mesa-btn p" onclick="App.castSpell('${sp.id}',0${v})">✨ Lanzar</button>`);
+    else {
+      if (op.free) btns.push(`<button class="mesa-btn p" onclick="App.castSpell('${sp.id}',0${v})">✦ Gratis, sin espacio</button>`);
+      op.slots.forEach(lv => btns.push(`<button class="mesa-btn ${op.free || ritual ? '' : 'p'}" onclick="App.castSpell('${sp.id}',${lv}${v})">Lanzar con espacio de nivel ${lv}</button>`));
+      if (!op.free && !op.slots.length) btns.push(`<span class="mesa-vacio">Sin espacios de nivel ${sp.level} o más</span>`);
+    }
+    if (esEscritorio()) btns.push(`<button class="mesa-btn" onclick="App.copiarRoll20('conjuro','${sp.id}')">Enviar a Roll20</button>`);
+    btns.push(`<button class="mesa-btn" onclick="App.castSpell('${sp.id}')">Ficha completa</button>`);
+    const gasta = via === 'other' ? '' : ETQ[via || act];
+    return `<div class="mesa-det" onclick="event.stopPropagation()">
+      <div class="mesa-meta">${[sp.castTime, sp.range && App.fmtDist(sp.range), sp.duration, comp && comp.texto].filter(Boolean).map(esc).join(' · ')}</div>
+      <p>${esc(sp.desc || '')}</p>
+      ${_notaLinaje(c, sp)}
+      ${_esTrueStrike(sp) ? `<p>${ef ? `Con ${esc(c.equipment.mainHand.name)}.${_nivelPicaro(c) && (ef.arma.sutil || ef.arma.aDistancia) ? ` Puede llevar Ataque furtivo: + ${Math.ceil(_nivelPicaro(c) / 2)}d6.` : ''}` : 'Equipa un arma con la que seas competente para ver el golpe y el daño.'}</p>` : ''}
+      ${gasta || sp.concentration ? `<p class="mesa-aviso">Al lanzarlo ${[gasta ? 'se marca ' + gasta : '', sp.concentration ? 'pasa a ser tu concentración' : ''].filter(Boolean).join(' y ')}.</p>` : ''}
+      <div class="mesa-acc">${btns.join('')}</div></div>`;
+  }
+
+  function _filaConjuro(c, sp, { conPrep = false, via, ritual = false, corto = false } = {}) {
     const act = Characters.getActivation(sp);
-    const v = via ? `,'${via}'` : '';
     const comp = Characters.componentes(sp);
     const corta = { action: 'ACC.', bonusAction: 'ADIC.', reaction: 'REAC.' }[via === 'reaction' ? 'reaction' : act] || '';
     const nivel = sp.level === 0 ? 'TRUCO' : `NV ${sp.level}`;
@@ -1122,28 +1207,10 @@ const Mesa = (() => {
     const espacio = !opEsp ? '' : opEsp.free ? 'Gratis'
       : opEsp.slots.length ? `Nv ${opEsp.slots[0]}${opEsp.slots[0] > sp.level ? '↑' : ''}` : `Nv ${sp.level}`;
     const efecto = ef ? '' : (sp.desc || '').split(' · ').slice(2, 4).join(' · ');
-    let det = '';
-    if (ab) {
-      const op = App.castOptions(sp.id) || { free: false, slots: [] };
-      const btns = [];
-      if (ritual && prep) btns.push(`<button class="mesa-btn p" onclick="App.castSpell('${sp.id}',0,'other')">Como ritual · +10 min, sin espacio</button>`);
-      if (sp.level === 0) btns.push(`<button class="mesa-btn p" onclick="App.castSpell('${sp.id}',0${v})">✨ Lanzar</button>`);
-      else {
-        if (op.free) btns.push(`<button class="mesa-btn p" onclick="App.castSpell('${sp.id}',0${v})">✦ Gratis, sin espacio</button>`);
-        op.slots.forEach(lv => btns.push(`<button class="mesa-btn ${op.free || ritual ? '' : 'p'}" onclick="App.castSpell('${sp.id}',${lv}${v})">Lanzar con espacio de nivel ${lv}</button>`));
-        if (!op.free && !op.slots.length) btns.push(`<span class="mesa-vacio">Sin espacios de nivel ${sp.level} o más</span>`);
-      }
-      if (esEscritorio()) btns.push(`<button class="mesa-btn" onclick="App.copiarRoll20('conjuro','${sp.id}')">Enviar a Roll20</button>`);
-      btns.push(`<button class="mesa-btn" onclick="App.castSpell('${sp.id}')">Ficha completa</button>`);
-      const gasta = via === 'other' ? '' : ETQ[via || act];
-      det = `<div class="mesa-det" onclick="event.stopPropagation()">
-        <div class="mesa-meta">${[sp.castTime, sp.range && App.fmtDist(sp.range), sp.duration, comp && comp.texto].filter(Boolean).map(esc).join(' · ')}</div>
-        <p>${esc(sp.desc || '')}</p>
-        ${_notaLinaje(c, sp)}
-        ${_esTrueStrike(sp) ? `<p>${ef ? `Con ${esc(c.equipment.mainHand.name)}.${_nivelPicaro(c) && (ef.arma.sutil || ef.arma.aDistancia) ? ` Puede llevar Ataque furtivo: + ${Math.ceil(_nivelPicaro(c) / 2)}d6.` : ''}` : 'Equipa un arma con la que seas competente para ver el golpe y el daño.'}</p>` : ''}
-        ${gasta || sp.concentration ? `<p class="mesa-aviso">Al lanzarlo ${[gasta ? 'se marca ' + gasta : '', sp.concentration ? 'pasa a ser tu concentración' : ''].filter(Boolean).join(' y ')}.</p>` : ''}
-        <div class="mesa-acc">${btns.join('')}</div></div>`;
-    }
+    const det = ab ? _detConjuro(c, sp, { via, ritual }) : '';
+    if (corto) return `<div class="mesa-cj corto ${ab ? 'abierto' : ''} ${no ? 'no' : ''}" onclick="Mesa.abrir('${id}')" title="${esc(no)}">
+      <b>${ab ? nom(sp.name) : esc(limpio(sp.name))}</b>${ef ? `<span class="mesa-dmg ${ef.cura ? 'cura' : ''}">${ef.cura ? '♥ ' : ''}${esc(ef.base)}</span>` : ''}${sp.concentration ? '<span class="mesa-tg">CONC</span>' : ''}${/↑|Gratis/.test(espacio) ? `<span class="mesa-esp">${espacio}</span>` : ''}<small>${esc(_alcance(sp))}</small>
+      ${no && ab ? `<em class="mesa-motivo">${esc(no)}</em>` : ''}${conc && !no ? `<em class="mesa-motivo aviso">Rompe tu concentración en ${esc(limpio(conc.name))}</em>` : ''}${det}</div>`;
     return `<div class="mesa-cj ${ab ? 'abierto' : ''} ${no ? 'no' : ''}" onclick="Mesa.abrir('${id}')">
       ${conPrep ? `<span class="mesa-pr ${prep ? 'on' : ''}" ${sp.level === 0 || sp.domain || Characters.isKnownCaster(c) ? `title="${sp.level && !sp.domain ? 'Conocido: siempre listo' : 'Siempre preparado'}"` : `onclick="event.stopPropagation();App.toggleSpellPrepared('${sp.id}')" title="${prep ? 'Despreparar' : 'Preparar'}"`}></span>`
         : '<span class="mesa-t"><i class="mesa-ico" style="--m:url(../assets/iconos/conjuros.svg)"></i></span>'}
@@ -1261,6 +1328,7 @@ const Mesa = (() => {
   }
   function grupo(g) { if (st.grupos.has(g)) st.grupos.delete(g); else st.grupos.add(g); _pintar(); }
   function filtrar(grupo, val) { st[grupo] = st[grupo] === val && grupo === 'tipo' ? null : val; _pintar(); }
+  function nivel(n) { st.nivel = n; _pintar(); }
   function buscar(v) {
     st.buscar = v;
     const c = App.getActiveChar();
@@ -1280,6 +1348,6 @@ const Mesa = (() => {
     document.addEventListener('keydown', e => { if (e.key === 'Escape' && st.hoja) hoja(false); });
   });
 
-  return { activo, alternar, render, turno, vida, vidaBestia, animal, tipoBestia, eco, usarRasgo, usarPagado, hoja, abrir, grupo, combate, gratis, filtrar, buscar, original, oportunidad, golpe, furtivo, oleada, oleadaSub, oleadaHTML, muerte, atacarDesdeEco };
+  return { activo, alternar, render, turno, vida, vidaBestia, animal, tipoBestia, eco, usarRasgo, usarPagado, hoja, abrir, grupo, combate, gratis, filtrar, nivel, buscar, vistaAuto, vistaConjuros, original, oportunidad, golpe, furtivo, oleada, oleadaSub, oleadaHTML, muerte, atacarDesdeEco };
 })();
 window.Mesa = Mesa;   // const no queda en window: app.js lo busca ahí

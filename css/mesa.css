@@ -514,3 +514,77 @@
 .mesa-dww-niv { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; }
 .mesa-dww-niv .mesa-chip { justify-content: center; font-size: 12.5px; }
 .mesa-dww-ef { margin: 8px 0 0; font: 12.5px/1.45 'Jost', sans-serif; color: var(--m-tx2, var(--text-mid)); }
+
+/* ══ Conjuros en Combate: lista de una línea y tablero por nivel ══ */
+.mesa-acciones.una { grid-template-columns: minmax(0, 1fr); }
+.mesa-acciones.una .mesa-pila { display: none; }
+.mesa-sec-atq { margin-top: 0; }
+.mesa-nvs { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }
+.mesa-nvs .mesa-chip { padding: 4px 10px; font-size: 12px; }
+.mesa-cj.corto { gap: 4px 8px; padding: 6px 10px; }
+.mesa-cj.corto > b { flex: 1; min-width: 0; font: 600 14px 'Jost', sans-serif; color: var(--text); }
+.mesa-cj.corto > small { color: var(--m-tx2); font-size: 12px; white-space: nowrap; max-width: 45%; overflow: hidden; text-overflow: ellipsis; }
+.mesa-cj.corto .mesa-dmg { font-size: 15px; }
+.mesa-cj.corto.no > b { color: var(--m-tx2); font-weight: 500; }
+.mesa-cj.corto .mesa-motivo { flex-basis: 100%; }
+.mesa-tablero, .mesa-tb-ley { --c-a: #e0b75a; --c-ad: #5fc7a0; --c-r: #b18be8; }
+.c-action { --c: var(--c-a); } .c-bonusAction { --c: var(--c-ad); } .c-reaction { --c: var(--c-r); } .c-other { --c: var(--m-tx2); }
+.mesa-tb-ley { display: flex; gap: 10px; font: 500 11.5px 'Jost', sans-serif; letter-spacing: 0; text-transform: none; color: var(--m-tx2); }
+.mesa-tb-ley span { display: flex; align-items: center; gap: 4px; }
+.mesa-tb-ley i, .mesa-fi i { font: 700 10.5px 'Jost', sans-serif; min-width: 18px; padding: 1px 4px; text-align: center; border-radius: 5px; color: var(--text); border: 1.5px solid var(--c); }
+.mesa-tb-f { display: grid; grid-template-columns: 74px minmax(0, 1fr); gap: 8px; padding: 9px 10px; }
+.mesa-tb-f ~ .mesa-tb-f { border-top: 1px solid var(--m-borde); }
+.mesa-tb-n b { display: block; font: 700 12px 'Cinzel', serif; color: var(--m-acento-2); }
+.mesa-tb-n small { font-size: 11px; color: var(--m-tx2); }
+.mesa-tb-g { display: grid; grid-template-columns: repeat(auto-fill, minmax(146px, 1fr)); gap: 6px; }
+.mesa-fi { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 1px 6px; align-content: start; min-height: 44px; padding: 6px 8px; text-align: left; cursor: pointer;
+  border: 1px solid var(--m-borde); border-left: 4px solid var(--c); border-radius: 8px; background: var(--bg4); color: var(--text); }
+.mesa-fi:hover { border-color: var(--m-borde-2); border-left-color: var(--c); }
+.mesa-fi.sel { outline: 2px solid var(--m-acento); }
+.mesa-fi b { font: 600 13.5px/1.25 'Jost', sans-serif; overflow-wrap: anywhere; }
+.mesa-fi i { align-self: start; font-style: normal; }
+.mesa-fi span { grid-column: 1 / -1; font: 500 12px 'Jost', sans-serif; color: var(--m-tx2); }
+.mesa-fi u { text-decoration: none; font-weight: 700; font-size: 14px; color: var(--text); }
+.mesa-fi u.cura { color: var(--green-light, #6fbf73); }
+.mesa-fi em { font: 700 10px 'Jost', sans-serif; border: 1px solid var(--m-borde-2); border-radius: 5px; padding: 0 4px; }
+.mesa-fi.ut { background: transparent; }
+.mesa-fi.no { background: transparent; border-style: dashed; border-left-style: solid; }
+.mesa-fi.no b, .mesa-fi.no u { color: var(--m-tx2); font-weight: 500; }
+.mesa-tb-av { margin: 0; padding: 8px 12px; font: 600 13px 'Jost', sans-serif; color: var(--m-acento-2); border-bottom: 1px solid var(--m-borde); }
+.mesa-tb-d { margin: 0 10px 10px; }
+@media (max-width: 700px) {
+  .mesa-tb-f { grid-template-columns: 1fr; gap: 5px; }
+  .mesa-tb-n { display: flex; align-items: baseline; gap: 8px; }
+  .mesa-tb-g { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+/* ══ Pantalla de Configuración ══ */
+#configPantalla { display: none; position: fixed; inset: 0; z-index: 1200; overflow-y: auto; background: var(--bg); color: var(--text); font-family: 'Jost', sans-serif; }
+body.config-abierta { overflow: hidden; }
+body.config-abierta #configPantalla { display: block; }
+.cf-caja { max-width: 860px; margin: 0 auto; padding: 0 18px 28px; }
+.cf-caja header { position: sticky; top: 0; display: flex; align-items: center; justify-content: space-between; padding: 16px 0 12px; background: var(--bg); border-bottom: 1px solid var(--border); z-index: 1; }
+.cf-caja h2 { margin: 0; font: 700 20px 'Cinzel', serif; }
+.cf-x { width: 44px; height: 44px; border: none; background: none; color: var(--text); font-size: 18px; cursor: pointer; }
+.cf-caja section { padding-top: 20px; }
+.cf-caja h3 { margin: 0 0 4px; font: 700 14px 'Cinzel', serif; letter-spacing: .06em; color: var(--gold-light, var(--gold)); }
+.cf-caja p { margin: 0 0 12px; font-size: 14px; color: var(--text-muted); }
+.cf-ops { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; }
+.cf-op { display: flex; flex-direction: column; gap: 6px; padding: 12px; text-align: left; border: 1px solid var(--border-strong, var(--border)); border-radius: 12px; background: var(--bg3); color: var(--text); cursor: pointer; font-family: inherit; }
+.cf-op.on { border-color: var(--gold); box-shadow: inset 0 0 0 1px var(--gold); }
+.cf-op > b { font-size: 16px; }
+.cf-op.on > b::after { content: ' ✓'; color: var(--gold); }
+.cf-op small { font-size: 13px; line-height: 1.4; color: var(--text-muted); }
+.cf-d { height: 84px; padding: 8px; border-radius: 8px; background: var(--bg); overflow: hidden; }
+.cf-d i, .cf-d s { display: block; border-radius: 3px; background: var(--border-strong, var(--border)); }
+.cf-d.cols { display: grid; grid-template-columns: 1.2fr 1fr; gap: 6px; }
+.cf-d.cols i { margin-bottom: 4px; } .cf-d i.alta { height: 19px; } .cf-d i.baja { height: 7px; }
+.cf-d.filas { display: flex; flex-direction: column; gap: 6px; }
+.cf-d.filas div { display: grid; grid-template-columns: 20px repeat(3, 1fr); gap: 4px; }
+.cf-d.filas i { height: 18px; } .cf-d.filas s { height: 6px; margin-top: 6px; background: var(--gold); }
+.cf-fila { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--border); }
+.cf-seg { display: flex; border: 1px solid var(--border-strong, var(--border)); border-radius: 9px; overflow: hidden; }
+.cf-seg button { min-height: 40px; padding: 0 16px; border: none; background: transparent; color: var(--text-muted); font: 600 14px 'Jost', sans-serif; cursor: pointer; }
+.cf-seg button.on { background: var(--gold); color: var(--bg); }
+.cf-caja footer { padding-top: 20px; text-align: right; }
+.cf-listo { min-height: 44px; padding: 0 28px; border: none; border-radius: 10px; background: var(--gold); color: var(--bg); font: 700 15px 'Jost', sans-serif; cursor: pointer; }

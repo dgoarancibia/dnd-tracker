@@ -114,12 +114,12 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   await p.evaluate(() => { const c = App.getActiveChar(); c.hp.current = c.hp.max; App.reloadChar(c); });
 
   // En combate: lo que no se puede usar baja a "No disponible ahora" con su motivo
-  await p.evaluate(() => { const c = App.getActiveChar(); c.spellSlots[3].current = 0; c.turn = { action: false, bonus: false, reaction: false }; App.reloadChar(c); App.switchTab('combate'); }); await sleep(300);
-  const noDisp = await p.evaluate(() => { const col = document.querySelector('.mesa-col'); const plegar = col.querySelector('.mesa-plegar'); plegar && plegar.click(); return !!plegar; });
+  await p.evaluate(() => { const c = App.getActiveChar(); c.vistaConjuros = 'columnas'; c.spellSlots[3].current = 0; c.turn = { action: false, bonus: false, reaction: false }; App.reloadChar(c); App.switchTab('combate'); }); await sleep(300);
+  const noDisp = await p.evaluate(() => { const col = document.querySelector('.mesa-col'); const plegar = [...col.querySelectorAll('.mesa-plegar')].find(x => /No disponible/.test(x.textContent)); plegar && plegar.click(); return !!plegar; });
   await sleep(200);
   const sg = await p.evaluate(() => { const r = [...document.querySelectorAll('.mesa-col .mesa-cj.no')].find(x => /Spirit Guardians/.test(x.textContent)); return r ? r.querySelector('.mesa-motivo').textContent : null; });
   chk('sin espacios de nivel 3: Spirit Guardians aparece en "No disponible ahora" con el motivo', noDisp && /Sin espacios de nivel 3/.test(sg || ''), sg);
-  await p.evaluate(() => { const c = App.getActiveChar(); c.spellSlots[3].current = c.spellSlots[3].max; App.reloadChar(c); });
+  await p.evaluate(() => { const c = App.getActiveChar(); c.spellSlots[3].current = c.spellSlots[3].max; delete c.vistaConjuros; App.reloadChar(c); });
 
   // Amulet of the Devout: el recurso propio queda ordenado y Channel Divinity ofrece el uso gratis
   const am = await p.evaluate(() => App.getActiveChar().resources.find(r => r.usaPara === 'channel-divinity'));

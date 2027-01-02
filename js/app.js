@@ -1529,6 +1529,7 @@ const App = (() => {
     if (lbl) lbl.textContent = unit === 'm' ? 'm' : 'ft';
   }
 
+  const getDistUnit = () => _distUnit;
   function toggleDistUnit() {
     _applyDistUnit(_distUnit === 'm' ? 'ft' : 'm');
     _renderActiveTab();
@@ -5052,8 +5053,17 @@ const App = (() => {
     if (!_char) return;
     const t = _turnoDe(_char);
     t[campo] = !t[campo];
+    if (!t[campo] && t.espacio && t.espacio.campo === campo) delete t.espacio;   // devolver la acción deshace el aviso
     _saveChar(true);
     _renderTurnTracker();
+    _renderCombateDer();
+  }
+
+  // Cómo se ven los conjuros en Combate (Configuración): queda guardado en el personaje
+  function setVistaConjuros(v) {
+    if (!_char) return;
+    if (v === 'auto') delete _char.vistaConjuros; else _char.vistaConjuros = v;
+    _saveChar(true);
     _renderCombateDer();
   }
 
@@ -6404,6 +6414,7 @@ const App = (() => {
   function toggleTurn(action) {
     if (!_char) return;
     _char.turn[action] = !_char.turn[action];
+    if (!_char.turn[action] && _char.turn.espacio && _char.turn.espacio.campo === action) delete _char.turn.espacio;
     _saveChar();
     const btn = document.getElementById('turn' + action.charAt(0).toUpperCase() + action.slice(1));
     if (btn) {
@@ -7204,41 +7215,34 @@ const App = (() => {
       return;
     }
 
-    /* Conflicto de concentración (HU-38): lanzar un conjuro de
-       concentración teniendo otro activo rompe el anterior. Antes solo se
-       avisaba DESPUÉS, con un toast, cuando el slot ya estaba gastado.
-       Ahora se pregunta antes para poder cancelar. */
-    if (sp.concentration && _char.concentration && _char.concentration !== sp.id
-        && !_conflictoConfirmado) {
-      const prev = (_char.spells || []).find(x => x.id === _char.concentration);
-      const prevNombre = prev ? prev.name.replace(/\s*[◆○●]\s*$/, '') : _char.concentration;
-      _confirmChoice(
-        '◆ Ya estás concentrado',
-        `Lanzar ${sp.name} va a romper tu concentración en ${prevNombre}.`,
-        `Lanzar y romper ${prevNombre}`, 'Cancelar',
-        () => { _conflictoConfirmado = true; castSpell(spellId, slotLevel, via); _conflictoConfirmado = false; }
-      );
-      return;
-    }
-
-    /* Conflicto de economía de acciones (HU-32): si el recurso que pide
-       el conjuro ya se usó este turno, se avisa antes de gastar nada. No
-       bloquea: el DM puede permitirlo, o el jugador puede estar
-       corrigiendo un registro anterior. */
-    const _actConf = via || Characters.getActivation(sp);
-    const _t = _turnoDe(_char);
-    const _yaUsado = { action: _t.action, bonusAction: _t.bonus, reaction: _t.reaction }[_actConf];
-    if (_yaUsado && !_conflictoConfirmado) {
-      const etiqueta = Characters.ACTIVATION_LABEL[_actConf] || _actConf;
-      // _confirmChoice en vez de _confirm: este último es el diálogo de
-      // borrado y su botón dice "Eliminar", que acá no tiene sentido.
-      _confirmChoice(
-        '⚠ Economía de acciones',
-        `Ya usaste tu ${etiqueta} este turno.\n\n¿Lanzar ${sp.name} igual?`,
-        'Lanzar igual', 'Cancelar',
-        () => { _conflictoConfirmado = true; castSpell(spellId, slotLevel, via); _conflictoConfirmado = false; }
-      );
-      return;
+    /* Avisos antes de gastar nada, juntos en una sola pregunta. Ninguno bloquea: el DM puede
+       permitirlo, o el jugador puede estar corrigiendo un registro anterior.
+       · Concentración (HU-38): uno nuevo rompe el anterior.
+       · Economía de acciones (HU-32): ese recurso del turno ya se usó.
+       · Un espacio por turno (PHB 2024): en un turno solo se gasta un espacio de conjuro. */
+    if (!_conflictoConfirmado) {
+      const avisos = [];
+      if (sp.concentration && _char.concentration && _char.concentration !== sp.id) {
+        const prev = (_char.spells || []).find(x => x.id === _char.concentration);
+        const prevNombre = prev ? prev.name.replace(/\s*[◆○●]\s*$/, '') : _char.concentration;
+        avisos.push(['◆ Ya estás concentrado', `Lanzar ${sp.name} va a romper tu concentración en ${prevNombre}.`, `Lanzar y romper ${prevNombre}`]);
+      }
+      const act = via || Characters.getActivation(sp), t = _turnoDe(_char);
+      if ({ action: t.action, bonusAction: t.bonus, reaction: t.reaction }[act]) {
+        avisos.push(['⚠ Economía de acciones', `Ya usaste tu ${Characters.ACTIVATION_LABEL[act] || act} este turno.\n\n¿Lanzar ${sp.name} igual?`, 'Lanzar igual']);
+      }
+      if (slotLevel > 0 && _combatActive && t.espacio && via !== 'other') {
+        avisos.push(['⚠ Un espacio por turno', `Ya gastaste un espacio este turno con ${t.espacio.n}. ${act === 'reaction'
+          ? 'Si es el turno de otra criatura, puedes lanzarlo; en el tuyo, no.' : 'En un turno solo puedes gastar uno; un truco sí puedes.'}\n\n¿Lanzar ${sp.name} igual?`, 'Lanzar igual']);
+      }
+      if (avisos.length) {
+        const uno = avisos.length === 1;
+        _confirmChoice(uno ? avisos[0][0] : '⚠ Antes de lanzar',
+          uno ? avisos[0][1] : avisos.map(x => '• ' + x[1].split('\n')[0]).join('\n') + `\n\n¿Lanzar ${sp.name} igual?`,
+          uno ? avisos[0][2] : 'Lanzar igual', 'Cancelar',
+          () => { _conflictoConfirmado = true; castSpell(spellId, slotLevel, via); _conflictoConfirmado = false; });
+        return;
+      }
     }
 
     // Con nivel explícito (truco/MI = 0): validar sin consumir todavía. El
@@ -7261,6 +7265,8 @@ const App = (() => {
     closeActionRefModal();
   }
 
+  const limpioNombre = n => String(n || '').replace(/\s*[◆†○●]\s*$/, '');
+
   // Confirma el lanzamiento: recién acá se descuenta el slot.
   function confirmPendingCast() {
     if (!_pendingCast) { _closeCastSurfaces(); return; }
@@ -7278,6 +7284,9 @@ const App = (() => {
         return;
       }
       slot.current -= 1;
+      // Una reacción no se anota: casi siempre ocurre en el turno de otra criatura
+      const act = via || Characters.getActivation(sp);
+      if (_combatActive && (act === 'action' || act === 'bonusAction')) _turnoDe(_char).espacio = { n: limpioNombre(sp.name), campo: act === 'action' ? 'action' : 'bonus' };
     } else if (sp.level > 0 && via !== 'other') { // 'other' = como ritual: no gasta el uso
       const uso = _usoGratis(sp);
       if (uso) { uso.current -= 1; _refreshResourceDots(uso.id); }
@@ -13134,7 +13143,7 @@ ${notesText}`;
 
     // Conjuros
     toggleSpellPrepared, removeKnownSpell, addKnownSpell, clearAllKnownSpells, toggleCantripRacial, setSpellFilter, setSpellSearch,
-    castSpell, castSpellAt,
+    castSpell, castSpellAt, setVistaConjuros,
     // Reglas de espacios de un conjuro (la vista Mesa arma sus botones con esto)
     sumarDaño,
     // Estado del combate y ataques por turno, para la vista Mesa
@@ -13249,7 +13258,7 @@ ${notesText}`;
     toggleHeaderMenu, closeHeaderMenu, forceAppUpdate,
 
     // Cloud / Undo
-    undoLastChange, toggleDistUnit, toggleLayout, fmtDist,
+    undoLastChange, toggleDistUnit, getDistUnit, toggleLayout, fmtDist,
     saveToCloud,
     saveCheckpointManual, openLoadModal, closeLoadModal,
     restoreAutosave, restoreCheckpoint, removeCheckpoint,
