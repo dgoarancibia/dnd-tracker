@@ -12,7 +12,7 @@ const chk = (n, ok, d) => { if (!ok) mal++; console.log(ok ? 'OK ' : 'MAL', n, J
   const toca = async txt => { const ok = await p.evaluate(t => { const m = document.getElementById('wizStep' + _wizStep);
     const e = [...m.querySelectorAll('button,[onclick],label')].filter(x => x.offsetParent && x.innerText.trim().replace(/\s+/g, ' ').toLowerCase().includes(t.toLowerCase())).sort((a, b) => a.innerText.length - b.innerText.length)[0]; if (e) e.click(); return !!e; }, txt); if (!ok) chk('botón ' + txt, false, 0); await sleep(60); };
   const sig = async () => { await p.click('#wizBtnNext'); await sleep(150); };
-  await p.type('#cmName', 'Ansel Quill'); await p.$eval('#cmNivel', e => { e.value = 8; e.dispatchEvent(new Event('input')); e.dispatchEvent(new Event('change')); });
+  await p.type('#cmName', 'Ansel Quill'); await p.click('#cmNivel', { clickCount: 3 }); await p.keyboard.type('8');
   await toca('Hechicero'); await foto('1'); await sig();
   await toca('Humano'); await foto('2'); await sig();
   await toca('Mercader');
@@ -54,6 +54,14 @@ await p.evaluate(() => { const l = document.querySelector('[name=asiFeat][value=
   chk('5 trucos, 12 conjuros, sin duplicados', r.tr === 5 && r.co.length === 12, r.co);
   chk('dotes, metamagia y Wild Magic', ['Lucky', 'Skilled', 'Inspiring Leader', 'Careful Spell', 'Subtle Spell', 'Tides of Chaos'].every(f => r.feats.includes(f)) && r.oleada && !r.modal, r.modal);
   chk('equipo 2024: 50 gp en total, lanza y 2 dagas', r.gp === 50 && r.it.some(x => /^Lanza×1\[Weapon/.test(x)) && r.it.some(x => /^Daga×2\[Weapon/.test(x)) && r.it.some(x => /^Bolsa×2/.test(x)), r.it);
+  // En la Mesa, lo conocido está listo: sale en Conjuros (filtro por defecto) y en Combate, y el círculo no marca nada
+  const m = await p.evaluate(async () => { const esp = () => new Promise(r => setTimeout(r, 250)), c = App.getActiveChar(), vis = s => [...document.querySelectorAll(s)].filter(x => x.offsetParent).map(x => x.innerText).join(' ');
+    App.switchTab('conjuros'); await esp(); const l = vis('#mesaLista'), tocables = document.querySelectorAll('#mesaLista .mesa-pr[onclick]').length;
+    const faltan = c.spells.filter(s => !l.includes(s.name)).map(s => s.name); App.switchTab('combate'); await esp();
+    return { faltan, tocables, comb: ['Fireball', 'Shield', 'Counterspell', 'Misty Step', 'Chromatic Orb'].filter(n => !document.body.innerText.includes(n)), marcas: c.preparedToday.length, titulos: [...document.querySelectorAll('.mesa-acciones .mesa-col')].map(x => [...x.querySelectorAll('.mesa-sec-nv')].map(y => y.firstChild.textContent.trim()).join()) }; });
+  await foto('combate'); await p.setViewport({ width: 390, height: 844, deviceScaleFactor: 1 }); await sleep(200); await foto('movil'); await p.setViewport({ width: 1100, height: 950, deviceScaleFactor: 1 });
+  chk('Mesa: los 12 conjuros a la vista y en Combate', !m.faltan.length && !m.tocables && !m.comb.length && !m.marcas, m);
+  chk('Combate agrupado por nivel', m.titulos.join('|') === 'Trucos,Nivel 1,Nivel 3,Nivel 4|Nivel 2|Nivel 1,Nivel 3', m.titulos);
   // Cambiar la dote del humano quita Skilled y sus 3 habilidades
   const camb = await p.evaluate(async () => { App.reopenChoice('humano-dote'); document.querySelector('[name=pick1][value=feat-alert]').click(); App._saveChoice(); await new Promise(r => setTimeout(r, 200)); const c = App.getActiveChar(); return { n: c.skillProfs.length, f: c.features.filter(f => /-humano$/.test(f.id)).map(f => f.name), ch: c.choices['skilled-humano'] || null }; });
   chk('cambiar Skilled por Alert', camb.n === 5 && camb.f.join() === 'Alert' && !camb.ch, camb);

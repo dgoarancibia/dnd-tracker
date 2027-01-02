@@ -246,8 +246,6 @@ const ExportResumen = (() => {
   function conjuros(page, c, f, C, x, y, ancho, doc) {
     const spells = c.spells || [];
     if (!spells.length) return { y, page };
-    const prep = new Set(c.preparedToday || []);
-
     if (y < M + 60) { page = doc.addPage([W, H]); y = H - M; }
     y = titulo(page, 'Conjuros', x, y, f, ancho);
     if (c.spellcastingStat) {
@@ -273,7 +271,7 @@ const ExportResumen = (() => {
           y = H - M;
         }
         // Los trucos siempre están disponibles; el resto se marca si está preparado.
-        const activo = nivel === 0 || prep.has(sp.id) || sp.domain || sp.mi;
+        const activo = C.conjuroListo(c, sp);
         txt(page, activo ? '*' : '-', x + 4, y, 7, f.reg, activo ? ORO : SUAVE);
         let nom = sp.name || '';
         if (sp.domain) nom += ' [Dom]';

@@ -253,7 +253,7 @@ const Mesa = (() => {
   }
 
   /* ══ Combate: lo que puedes hacer este turno, por tipo de acción ══ */
-  const preparado = (c, sp) => sp.level === 0 || sp.domain || sp.mi || (c.preparedToday || []).includes(sp.id);
+  const preparado = (c, sp) => Characters.conjuroListo(c, sp);
 
   /* ── ¿Se puede usar ahora? Devuelve el motivo si no (o '' si sí).
      Solo informa: lanzar o usar igual sigue pidiendo confirmación en App. ── */
@@ -284,12 +284,24 @@ const Mesa = (() => {
      porque ya usaste esa acción en el turno sigue a la vista (atenuado): si te
      equivocaste, devuelves la acción y vuelve a estar disponible. */
   const _porTurno = x => /^Ya /.test(x.no || '');
+  // Armas, rasgos y recursos primero; después los conjuros con un título por nivel
+  function _porNivel(items) {
+    const c = App.getActiveChar(), cj = items.filter(x => x.nv != null);
+    return items.filter(x => x.nv == null).map(x => x.html).join('')
+      + [...new Set(cj.map(x => x.nv))].sort((a, b) => a - b).map(nv =>
+        `<div class="mesa-sec mesa-sec-nv">${_tituloNivel(c, nv)}</div>${cj.filter(x => x.nv === nv).map(x => x.html).join('')}`).join('');
+  }
+  function _tituloNivel(c, lv) {
+    if (lv === 0) return 'Trucos <small>sin espacio</small>';
+    const sl = c.spellSlots && c.spellSlots[lv];
+    return `Nivel ${lv}${sl && sl.max ? ` <small>${'●'.repeat(sl.current)}${'○'.repeat(sl.max - sl.current)} · ${sl.current} de ${sl.max}</small>` : ''}`;
+  }
   function _columnaItems(items, grupo) {
     const si = items.filter(x => !x.no || _porTurno(x)), no = items.filter(x => x.no && !_porTurno(x));
     const ab = st.grupos.has(grupo);
-    return si.map(x => x.html).join('')
+    return _porNivel(si)
       + (no.length ? `<button class="mesa-plegar" onclick="Mesa.grupo('${grupo}')">${ab ? '▾' : '▸'} No disponible ahora (${no.length})</button>`
-        + (ab ? no.map(x => x.html).join('') : '') : '');
+        + (ab ? _porNivel(no) : '') : '');
   }
 
   function _combate(c) {
@@ -395,7 +407,7 @@ const Mesa = (() => {
       .sort((x, y) => x.level - y.level)
       .forEach(sp => {
         const tipo = Characters.getActivation(sp);
-        if (col[tipo]) col[tipo].push({ no: _motivoConjuro(c, sp), html: _filaConjuro(c, sp) });
+        if (col[tipo]) col[tipo].push({ nv: sp.level, no: _motivoConjuro(c, sp), html: _filaConjuro(c, sp) });
       });
 
     // War Caster (PHB 2024, Reactive Spell): cuando una criatura sale de tu
@@ -551,7 +563,7 @@ const Mesa = (() => {
       no: preparado(c, sp) ? '' : 'No preparado: prepáralo para lanzarlo como ritual', html: _filaConjuro(c, sp, { via: 'other', ritual: true }) }));
     // Preparación y utilidad: lo que se lanza antes de pelear o lleva más de un turno
     const utiles = toma(prep.filter(sp => sp.combat === false || Characters.getActivation(sp) === 'other'
-      || (!sp.concentration && /\b\d+ ?h\b|hora/i.test(sp.duration || '')))).map(fila);
+      || (!sp.concentration && /\b\d+ ?h\b|hora/i.test(sp.duration || '')))).map(sp => ({ nv: sp.level, ...fila(sp) }));
     // Los recursos que ya están en Acción / Adicional / Reacción no se repiten
     const rasgos = (c.resources || []).filter(r => r.max && !enColumnas.includes(`'rec-${r.id}'`) && !ayuda.some(x => x.html.includes(`rec-${r.id}'`))).map(r => _filaRecurso(c, r));
     const guia = (c.ifttt || []).filter(x => /pre-?combate|antes/i.test(x.section || ''));
@@ -1023,8 +1035,7 @@ const Mesa = (() => {
     });
     if (!lista.length) return '<p class="mesa-vacio">Ningún conjuro con ese filtro.</p>';
     const niveles = [...new Set(lista.map(sp => sp.level))].sort((a, b) => a - b);
-    const espacios = lv => { const sl = c.spellSlots && c.spellSlots[lv]; return sl && sl.max ? ` <small>${'●'.repeat(sl.current)}${'○'.repeat(sl.max - sl.current)} · ${sl.current} de ${sl.max}</small>` : ''; };
-    return niveles.map(lv => `<div class="mesa-grupo"><div class="mesa-sec">${lv === 0 ? 'Trucos <small>sin espacio</small>' : `Nivel ${lv}${espacios(lv)}`}</div>
+    return niveles.map(lv => `<div class="mesa-grupo"><div class="mesa-sec">${_tituloNivel(c, lv)}</div>
       <div class="mesa-hz">${lista.filter(sp => sp.level === lv).map(sp => _filaConjuro(c, sp, { conPrep: true, via: App.enCombate() ? undefined : 'other' })).join('')}</div></div>`).join('');
   }
 
@@ -1134,7 +1145,7 @@ const Mesa = (() => {
         <div class="mesa-acc">${btns.join('')}</div></div>`;
     }
     return `<div class="mesa-cj ${ab ? 'abierto' : ''} ${no ? 'no' : ''}" onclick="Mesa.abrir('${id}')">
-      ${conPrep ? `<span class="mesa-pr ${prep ? 'on' : ''}" ${sp.level === 0 || sp.domain ? 'title="Siempre preparado"' : `onclick="event.stopPropagation();App.toggleSpellPrepared('${sp.id}')" title="${prep ? 'Despreparar' : 'Preparar'}"`}></span>`
+      ${conPrep ? `<span class="mesa-pr ${prep ? 'on' : ''}" ${sp.level === 0 || sp.domain || Characters.isKnownCaster(c) ? `title="${sp.level && !sp.domain ? 'Conocido: siempre listo' : 'Siempre preparado'}"` : `onclick="event.stopPropagation();App.toggleSpellPrepared('${sp.id}')" title="${prep ? 'Despreparar' : 'Preparar'}"`}></span>`
         : '<span class="mesa-t"><i class="mesa-ico" style="--m:url(../assets/iconos/conjuros.svg)"></i></span>'}
       <div class="mesa-op-tx"><b>${nom(sp.name)}</b>${ef || espacio ? `<span class="mesa-golpe">${espacio ? `<span class="mesa-esp ${/↑/.test(espacio) ? 'sube' : ''}" title="Espacio que gasta">${espacio}</span>` : ''}${ef ? `<span class="mesa-dmg ${ef.cura ? 'cura' : ''}">${ef.cura ? '♥ ' : ''}${esc(ef.base)}</span>${ef.escala ? `<span class="mesa-escala">${esc(ef.escala)}</span>` : ''}` : ''}</span>` : ''}<small>${esc([sp.castTime, sp.range && App.fmtDist(sp.range), efecto].filter(Boolean).join(' · '))}</small>
         ${no ? `<em class="mesa-motivo">${esc(no)}</em>` : conc ? `<em class="mesa-motivo aviso">Rompe tu concentración en ${esc(limpio(conc.name))}</em>` : ''}</div>

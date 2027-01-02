@@ -1430,6 +1430,12 @@ const Characters = (() => {
     return !!(cfg && cfg.knownCaster);
   }
 
+  /* ¿Se puede lanzar hoy? Trucos, siempre preparados, los marcados y, en las clases de
+     lista conocida (Bardo, Hechicero, Brujo), todo lo que conocen: no marcan nada. */
+  function conjuroListo(char, sp) {
+    return sp.level === 0 || !!sp.domain || !!sp.mi || isKnownCaster(char) || (char.preparedToday || []).includes(sp.id);
+  }
+
   function getXPForLevel(nivel) {
     return XP_THRESHOLDS[Math.min(nivel - 1, 19)] || 0;
   }
@@ -8191,7 +8197,7 @@ const Characters = (() => {
     LURSEY_IFTTT,
     PRIMAL_COMPANION_BEASTS, REGLA_CAMBIO_BESTIA,
     ARMOR_CATALOG,
-    GENERAL_FEATS, fichaFeat, syncConjurationAdept, salvacionConcentracion, componentes, actualizarNumerosLursey,
+    conjuroListo, GENERAL_FEATS, fichaFeat, syncConjurationAdept, salvacionConcentracion, componentes, actualizarNumerosLursey,
     METAMAGIC_OPTIONS,
     WARLOCK_SLOTS,
     WARLOCK_SLOT_LEVEL,

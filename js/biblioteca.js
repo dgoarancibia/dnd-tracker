@@ -691,7 +691,6 @@ const Biblioteca = (() => {
       const activeId = Storage.getActiveId ? Storage.getActiveId() : null;
       const char     = activeId ? Storage.getChar(activeId) : null;
       if (char) {
-        const prepared = new Set(char.preparedToday || []);
         (char.spells || []).forEach(sp => {
           _refItems.push({
             id:       'char-' + sp.id,
@@ -705,7 +704,7 @@ const Biblioteca = (() => {
             duration: sp.duration || '',
             desc:     sp.desc || '',
             fullDesc: sp.fullDesc || '',
-            isPrepared: prepared.has(sp.id) || sp.prepared,
+            isPrepared: Characters.conjuroListo(char, sp),
             concentration: sp.concentration,
             ritual:   sp.ritual,
             clase:    char.clase,

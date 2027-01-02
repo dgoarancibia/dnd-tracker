@@ -975,7 +975,7 @@ const App = (() => {
 
     // Nivel sugerido en modal
     document.getElementById('luClase').addEventListener('change', luElegirClase);
-    document.getElementById('luNewLevel').addEventListener('input', _updateLevelUpPreview);
+    document.getElementById('luNewLevel').addEventListener('input', () => { _luValorFijo(); _updateLevelUpPreview(); });
     document.getElementById('luHPGained').addEventListener('input', _updateLevelUpPreview);
     document.getElementById('srDiceQty').addEventListener('input', _updateShortRestPreview);
     document.getElementById('srDiceResult').addEventListener('input', _updateShortRestPreview);
@@ -2313,9 +2313,8 @@ const App = (() => {
 
     // Hechizos preparados hoy + cantrips (nivel 0): los trucos nunca se
     // preparan, están siempre disponibles, así que sus dados siempre cuentan.
-    const prepared = new Set(c.preparedToday || []);
     (c.spells || []).forEach(sp => {
-      if (sp.level !== 0 && !prepared.has(sp.id)) return;
+      if (!Characters.conjuroListo(c, sp)) return;
       const text = (sp.damage && sp.damage.trim()) ? sp.damage : sp.desc;
       _parseDiceFromText(text).forEach(({ n, face }) => addSource(sp.name, n, face));
     });
@@ -2573,8 +2572,9 @@ const App = (() => {
     }
 
     const prepMax = Characters.getPreparedMax ? Characters.getPreparedMax(c) : 0;
-    const prepN = (c.preparedToday || []).length;
-    if (prepMax && prepN < prepMax) add(`Te faltan ${prepMax - prepN} conjuros por preparar (${prepN}/${prepMax}).`, 'conjuros', 'Ir a Conjuros', 'info');
+    const conoce = Characters.isKnownCaster(c);
+    const prepN = (c.spells || []).filter(s => s.level > 0 && !s.domain && !s.mi && Characters.conjuroListo(c, s)).length;
+    if (prepMax && prepN < prepMax) add(`Te faltan ${prepMax - prepN} conjuros por ${conoce ? 'elegir' : 'preparar'} (${prepN}/${prepMax}).`, 'conjuros', 'Ir a Conjuros', 'info');
     return av;
   }
 
@@ -10306,8 +10306,14 @@ const App = (() => {
     document.getElementById('luNivelLabel').textContent = Characters.clasesSecundarias(_char).length ? `Nuevo nivel de ${cl.name}` : 'Nuevo Nivel';
     // El campo es el resultado del dado: la app suma la CON (y el bonus de especie) sola.
     // Prellenado con el valor fijo del dado.
-    document.getElementById('luHPGained').value = (Characters.getHPGainHelp(_char, cl.name) || { fixed: 5 }).fixed;
+    _luValorFijo();
     _updateLevelUpPreview();
+  }
+
+  // Prellena los PG con el valor fijo por cada nivel que sube
+  function _luValorFijo() {
+    const fijo = (Characters.getHPGainHelp(_char, _luClase().name) || { fixed: 5 }).fixed;
+    document.getElementById('luHPGained').value = fijo * _luHPTotal().niveles;
   }
 
   function closeLevelUp() {

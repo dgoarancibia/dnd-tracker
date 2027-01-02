@@ -287,6 +287,7 @@
 .mesa-filtros { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
 .mesa-buscar { flex: 0 1 200px; min-height: 34px; padding: 5px 10px; border-radius: 8px; border: 1px solid var(--m-borde-2); background: var(--bg); color: var(--text); font: 13px 'Jost', sans-serif; }
 .mesa-grupo { margin-top: 4px; }
+.mesa-sec-nv { margin: 8px 2px 0; }
 .mesa-hz { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
 .mesa-cj { background: var(--bg3); border-color: var(--m-borde); padding: 6px 10px; }
 .mesa-cj.abierto { grid-column: 1 / -1; }
